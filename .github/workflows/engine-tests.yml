@@ -1,0 +1,41 @@
+name: Engine Tests
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: engine-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test motore archivi (macOS)
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Seleziona l'Xcode più recente
+        run: |
+          best=""; bestv=""
+          for app in /Applications/Xcode*.app; do
+            [ -L "$app" ] && continue
+            echo "$app" | grep -qiE 'beta|_rc|release.candidate' && continue
+            v=$(defaults read "$app/Contents/Info" CFBundleShortVersionString 2>/dev/null) || continue
+            if [ -z "$bestv" ] || [ "$(printf '%s\n%s\n' "$bestv" "$v" | sort -V | tail -1)" = "$v" ]; then
+              best="$app"; bestv="$v"
+            fi
+          done
+          sudo xcode-select -s "$best/Contents/Developer"
+          xcodebuild -version
+
+      - name: Installa 7-Zip (per creare archivi di prova)
+        run: |
+          command -v 7zz || brew install sevenzip
+          7zz i | head -3
+
+      - name: Esegui i test
+        run: Tests/Engine/run.sh

@@ -13,7 +13,8 @@ Bundle ID: `com.iamgasgass.izeta`.
   password **AES-128/192/256** (WinZip AE-1/AE-2) e **ZipCrypto**; nomi in UTF-8 o in altre codifiche
   (CP437, Shift-JIS, GBK, Big5, Cirillico…, scelta manuale); commenti; archivi autoestraenti.
 - **RAR** 1.5–5 (anche multivolume, con password e con elenco file cifrato) tramite UnrarKit.
-- **7Z** (LZMA, LZMA2, BZip2, Deflate) tramite SWCompression.
+- **7Z** (LZMA, LZMA2, PPMd, BZip2, Deflate, filtri BCJ/BCJ2/ARM64/Delta, archivi solidi), anche **cifrati AES-256** e con **elenco dei file cifrato**, tramite PLzmaSDK (LZMA SDK) con SWCompression come riserva per BZip2/Deflate.
+- **Creazione 7Z** (LZMA2, livello veloce/normale/massimo) con password AES-256 e, a scelta, nomi dei file cifrati.
 - **TAR** (ustar, GNU, PAX) e flussi **GZ/TGZ, BZ2, XZ, LZMA, LZ4, Z, Zlib, Brotli, LZFSE**
   (riconoscimento automatico di TAR/CPIO all'interno).
 - **ISO 9660** con Joliet e Rock Ridge, **CPIO**, **AR/DEB/IPK**, **Apple Archive**.
@@ -75,4 +76,9 @@ Sources/iZeta/
 
 - [SWCompression](https://github.com/tsolomko/SWCompression) — MIT
 - [UnrarKit](https://github.com/abbeycode/UnrarKit) — BSD 2-Clause, include il codice UnRAR
+- [PLzmaSDK](https://github.com/OlehKulykov/PLzmaSDK) — MIT, include l'LZMA SDK di Igor Pavlov (pubblico dominio)
   (licenza UnRAR: consente l'estrazione, non la creazione di archivi RAR)
+
+## Test del motore archivi
+
+`Tests/Engine/run.sh` (macOS con Xcode) compila i sorgenti di `Sources/iZeta/Archive` in un pacchetto Swift e verifica i 7z cifrati creati sia da iZeta sia da 7-Zip (`7zz`): password mancante o errata, estrazione byte per byte, test di integrità, annullamento. Gira in CI nel workflow *Engine Tests*.

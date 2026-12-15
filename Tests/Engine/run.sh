@@ -1,0 +1,11 @@
+#!/bin/bash
+# Uso: Tests/Engine/run.sh   (da qualsiasi cartella, su macOS con Xcode)
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "$here/../.." && pwd)"
+rm -rf "$here/Sources"
+mkdir -p "$here/Sources/Engine"
+cp -R "$root/Sources/iZeta/Archive/." "$here/Sources/Engine/"
+cp "$here/Support/"*.swift "$here/Sources/Engine/"
+cd "$here"
+swift test "$@"

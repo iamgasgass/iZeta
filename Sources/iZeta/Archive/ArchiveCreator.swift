@@ -4,13 +4,14 @@ import System
 
 /// Formati in cui iZeta sa creare archivi.
 enum CreateFormat: String, CaseIterable, Identifiable, Codable {
-    case zip, tar, tarGz, tarBz2, tarXz, tarLz4, appleArchive, gzip, bzip2, xz, lz4, lzfse
+    case zip, sevenZip, tar, tarGz, tarBz2, tarXz, tarLz4, appleArchive, gzip, bzip2, xz, lz4, lzfse
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
         case .zip: return "ZIP"
+        case .sevenZip: return "7Z"
         case .tar: return "TAR"
         case .tarGz: return "TAR.GZ"
         case .tarBz2: return "TAR.BZ2"
@@ -28,6 +29,7 @@ enum CreateFormat: String, CaseIterable, Identifiable, Codable {
     var fileExtension: String {
         switch self {
         case .zip: return "zip"
+        case .sevenZip: return "7z"
         case .tar: return "tar"
         case .tarGz: return "tar.gz"
         case .tarBz2: return "tar.bz2"
@@ -45,6 +47,7 @@ enum CreateFormat: String, CaseIterable, Identifiable, Codable {
     var summary: String {
         switch self {
         case .zip: return "Universale, apribile ovunque. Supporta la password."
+        case .sevenZip: return "Compressione LZMA2 fortissima. Password AES-256, anche sui nomi dei file."
         case .tar: return "Contenitore senza compressione, conserva permessi e date."
         case .tarGz: return "Standard su Linux e macOS, veloce."
         case .tarBz2: return "Compressione più forte di GZip, più lenta."
@@ -56,7 +59,7 @@ enum CreateFormat: String, CaseIterable, Identifiable, Codable {
     }
 
     var singleFileOnly: Bool { [.gzip, .bzip2, .xz, .lz4, .lzfse].contains(self) }
-    var supportsPassword: Bool { self == .zip }
+    var supportsPassword: Bool { self == .zip || self == .sevenZip }
     var supportsLevel: Bool { self == .zip }
 
     var streamFormat: ArchiveFormat? {
@@ -79,6 +82,10 @@ struct CreateOptions {
     /// Esclude .DS_Store, __MACOSX, ._*, Thumbs.db
     var excludeSystemFiles = true
     var comment = ""
+    /// 7z: livello LZMA2 da 1 (veloce) a 9 (massimo).
+    var sevenZipLevel: UInt8 = 5
+    /// 7z con password: cifra anche l'elenco dei file (senza password non si vedono nemmeno i nomi).
+    var encryptFileNames = true
 }
 
 enum ArchiveCreator {
@@ -160,6 +167,30 @@ enum ArchiveCreator {
                 }
             }
             try w.finish(comment: options.comment)
+
+        case .sevenZip:
+            let items = collect(sources, options: options)
+            // cartelle che contengono qualcosa: le altre vanno aggiunte esplicitamente per non perderle
+            var parents = Set<String>()
+            for it in items {
+                var p = (it.name as NSString).deletingLastPathComponent
+                while !p.isEmpty, p != "/", parents.insert(p).inserted { p = (p as NSString).deletingLastPathComponent }
+            }
+            var entries: [(URL, String)] = []
+            for it in items where !it.isSymlink {
+                if it.isDirectory {
+                    let empty = (try? fm.contentsOfDirectory(atPath: it.url.path))?.isEmpty ?? false
+                    if !parents.contains(it.name) && empty { entries.append((it.url, it.name)) }
+                } else {
+                    entries.append((it.url, it.name))
+                }
+            }
+            guard !entries.isEmpty else { throw ArchiveError.io("non c'è niente da comprimere") }
+            try SevenZipEngine.create(destination, entries: entries,
+                                      password: options.password.isEmpty ? nil : options.password,
+                                      encryptNames: options.encryptFileNames, level: options.sevenZipLevel,
+                                      solid: true, progress: progress)
+            progress.update(1)
 
         case .tar, .tarGz, .tarBz2, .tarXz, .tarLz4:
             let tarURL = options.format == .tar ? destination : Workspace.temp.appendingPathComponent(UUID().uuidString + ".tar")

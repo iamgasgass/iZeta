@@ -19,6 +19,8 @@ struct CompressSheet: View {
     @State private var excludeJunk = true
     @State private var deleteSources = false
     @State private var comment = ""
+    @State private var sevenZipLevel: UInt8 = 5
+    @State private var encryptNames = true
 
     private var singleFile: Bool {
         sources.count == 1 && (try? sources[0].resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory != true
@@ -52,13 +54,22 @@ struct CompressSheet: View {
                 }
                 .glassSection()
 
-                if format.supportsLevel {
+                if format.supportsLevel || format.supportsPassword {
                     VStack(alignment: .leading, spacing: 12) {
-                        Picker("Compressione", selection: $store) {
-                            Text("Normale (Deflate)").tag(false)
-                            Text("Nessuna (più veloce)").tag(true)
+                        if format == .sevenZip {
+                            Picker("Compressione", selection: $sevenZipLevel) {
+                                Text("Veloce").tag(UInt8(1))
+                                Text("Normale").tag(UInt8(5))
+                                Text("Massima").tag(UInt8(9))
+                            }
+                            .pickerStyle(.segmented)
+                        } else {
+                            Picker("Compressione", selection: $store) {
+                                Text("Normale (Deflate)").tag(false)
+                                Text("Nessuna (più veloce)").tag(true)
+                            }
+                            .pickerStyle(.segmented)
                         }
-                        .pickerStyle(.segmented)
                         Toggle("Proteggi con password", isOn: $usePassword.animation())
                         if usePassword {
                             GlassTextFieldSurface {
@@ -78,17 +89,27 @@ struct CompressSheet: View {
                             if !confirm.isEmpty && password != confirm {
                                 Text("Le password non coincidono.").font(.footnote).foregroundStyle(.red)
                             }
-                            Picker("Cifratura", selection: $encryption) {
-                                ForEach(ZipWriter.Encryption.allCases) { Text($0.label).tag($0) }
+                            if format == .sevenZip {
+                                Toggle("Cifra anche i nomi dei file", isOn: $encryptNames)
+                                Text(encryptNames
+                                     ? "AES-256: senza password non si vede nemmeno l'elenco dei file. Si apre con iZeta, 7-Zip, Keka e WinRAR."
+                                     : "AES-256 sul contenuto; i nomi dei file restano visibili.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            } else {
+                                Picker("Cifratura", selection: $encryption) {
+                                    ForEach(ZipWriter.Encryption.allCases) { Text($0.label).tag($0) }
+                                }
+                                .pickerStyle(.segmented)
+                                Text(encryption == .aes256
+                                     ? "AES-256: sicura; si apre con iZeta, 7-Zip, WinRAR, Keka e l'app File di iOS."
+                                     : "ZipCrypto: compatibile con qualsiasi programma, ma poco sicura.")
+                                    .font(.footnote).foregroundStyle(.secondary)
                             }
-                            .pickerStyle(.segmented)
-                            Text(encryption == .aes256
-                                 ? "AES-256: sicura; si apre con iZeta, 7-Zip, WinRAR, Keka e l'app File di iOS."
-                                 : "ZipCrypto: compatibile con qualsiasi programma, ma poco sicura.")
-                                .font(.footnote).foregroundStyle(.secondary)
                         }
-                        GlassFieldLabel("Commento (facoltativo)")
-                        GlassTextFieldSurface { TextField("Commento dell'archivio", text: $comment) }
+                        if format == .zip {
+                            GlassFieldLabel("Commento (facoltativo)")
+                            GlassTextFieldSurface { TextField("Commento dell'archivio", text: $comment) }
+                        }
                     }
                     .glassSection()
                 }
@@ -129,6 +150,8 @@ struct CompressSheet: View {
         opts.encryption = encryption
         opts.excludeSystemFiles = excludeJunk
         opts.comment = comment
+        opts.sevenZipLevel = sevenZipLevel
+        opts.encryptFileNames = encryptNames
         let dst = FileOps.uniqueURL(destinationFolder.appendingPathComponent(
             name.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "/", with: "-") + "." + format.fileExtension))
         let srcs = sources

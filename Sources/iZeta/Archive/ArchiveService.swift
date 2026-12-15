@@ -15,7 +15,7 @@ enum ArchiveService {
         switch format {
         case .zip: return try ZipArchiveReader(url: url, encoding: encoding)
         case .rar: return try RarReader(url: url, password: password)
-        case .sevenZip: return try SevenZipReader(url: url)
+        case .sevenZip: return try SevenZipReader(url: url, password: password)
         case .tar: return try TarReader(url: url)
         case .iso: return try ISOReader(url: url)
         case .cpio: return try CPIOReader(url: url)
@@ -84,6 +84,22 @@ enum ArchiveService {
         var result = ExtractResult()
         let root = destination.standardizedFileURL.path
         var dates: [(URL, Date)] = []
+
+        // 7z: decompressione in un solo passaggio (blocchi solidi) prima della scrittura.
+        let sevenZip = reader as? SevenZipReader
+        defer { sevenZip?.discardPrepared() }
+        if let sevenZip {
+            let wanted = list.filter { e in
+                guard !e.isDirectory, !e.isSymlink else { return false }
+                if !stripPrefix.isEmpty && !e.path.hasPrefix(stripPrefix + "/") { return false }
+                if overwrite == .skip {
+                    let rel = stripPrefix.isEmpty ? e.path : String(e.path.dropFirst(stripPrefix.count + 1))
+                    if fm.fileExists(atPath: destination.appendingPathComponent(rel).path) { return false }
+                }
+                return true
+            }
+            try sevenZip.prepare(wanted, password: password, progress: progress)
+        }
 
         for e in list {
             try progress.check()
@@ -154,6 +170,10 @@ enum ArchiveService {
 
     /// Verifica l'integrità decomprimendo tutto senza scrivere su disco.
     static func test(_ reader: ArchiveReader, password: String?, progress: ArchiveProgress) throws -> [(String, String)] {
+        if let sevenZip = reader as? SevenZipReader,
+           let problems = try sevenZip.integrityTest(password: password, progress: progress) {
+            return problems
+        }
         let files = reader.entries.filter { !$0.isDirectory && !$0.isSymlink }
         let total = Double(max(1, files.reduce(Int64(0)) { $0 + max(0, $1.size) }))
         var done: Int64 = 0
