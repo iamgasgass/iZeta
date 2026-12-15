@@ -7,38 +7,33 @@ struct FileThumbnail: View {
     let kind: FileKind
     var size: CGFloat = 44
     @State private var image: UIImage?
+    @State private var isThumbnail = false
 
     var body: some View {
         ZStack {
             if let image {
                 Image(uiImage: image)
                     .resizable()
-                    .scaledToFill()
-                    .frame(width: size, height: size)
-                    .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+                    .scaledToFit()
+                    .overlay {
+                        if isThumbnail {
+                            Rectangle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
+                        }
+                    }
             } else {
                 Image(systemName: kind.symbol)
                     .font(.system(size: size * 0.40, weight: .semibold))
                     .foregroundStyle(kind.tint)
                     .frame(width: size, height: size)
-                    .background {
-                        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                            .fill(kind.tint.opacity(0.14))
-                    }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                            .strokeBorder(kind.tint.opacity(0.25), lineWidth: 0.8)
-                    }
             }
         }
         .frame(width: size, height: size)
         .task(id: url) {
-            guard [.image, .video, .pdf, .document, .presentation, .spreadsheet, .model3D, .font, .ebook].contains(kind) else { return }
-            let scale = UIScreen.main.scale
-            let req = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: size, height: size), scale: scale,
-                                                   representationTypes: .thumbnail)
-            if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: req) {
-                image = rep.uiImage
+            image = nil
+            isThumbnail = false
+            if let (img, thumb) = await SystemFileIcon.systemIcon(for: url, isFolder: kind == .folder, size: size) {
+                image = img
+                isThumbnail = thumb
             }
         }
     }

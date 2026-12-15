@@ -8,6 +8,9 @@ struct iZetaApp: App {
 
     init() {
         Workspace.cleanTemporaryFiles()
+        #if DEBUG
+        DebugSeed.runIfRequested()
+        #endif
     }
 
     var body: some Scene {
