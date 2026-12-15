@@ -142,9 +142,17 @@ struct BrowserView: View {
             } label: { label() }
             .buttonStyle(.plain)
         } else {
-            NavigationLink(value: item.url) { label() }
-                .buttonStyle(.plain)
-                .simultaneousGesture(TapGesture().onEnded { if !item.isDirectory { library.noteOpened(item.url) } })
+            Group {
+                if settings.gridLayout {
+                    NavigationLink(value: item.url) { label() }
+                        .buttonStyle(.plain)
+                } else {
+                    // nell'elenco il collegamento resta invisibile dietro la riga:
+                    // tutta la riga è toccabile e non compare la seconda freccia di sistema
+                    label()
+                        .background { NavigationLink(value: item.url) { EmptyView() }.opacity(0) }
+                }
+            }
                 .contextMenu {
                     FileContextMenu(item: item, sheet: $sheet) { confirmDelete = [item.url] }
                 } preview: {

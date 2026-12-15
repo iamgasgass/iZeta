@@ -93,6 +93,7 @@ struct ArchiveView: View {
     let url: URL
     @State private var session: ArchiveSession
     @Environment(AppSettings.self) private var settings
+    @Environment(LibraryStore.self) private var library
 
     init(url: URL) {
         self.url = url
@@ -125,6 +126,7 @@ struct ArchiveView: View {
             }
         }
         .task {
+            library.noteOpened(url)
             guard session.reader == nil else { return }
             session.hideJunk = settings.hideMacJunkInArchives
             let saved = PasswordVault.load(for: url)
