@@ -44,7 +44,7 @@ Bundle ID: `com.iamgasgass.izeta`.
 
 ## Build (GitHub Actions)
 
-Il workflow `.github/workflows/build.yml` (macOS 26) seleziona l'**Xcode più recente** installato sul runner
+Il workflow `.github/workflows/build.yml` gira sul runner `xcode-27` (macOS 27, Xcode 27.0–27.2) e seleziona l'**Xcode più recente** installato sul runner
 (stabile per impostazione predefinita; "beta" dall'avvio manuale per includere beta e RC), genera il progetto con XcodeGen, risolve i pacchetti
 Swift e produce l'**IPA non firmato** (artifact `iZeta-unsigned-ipa`), installabile con AltStore, SideStore,
 Sideloadly o TrollStore. IPA firmato e Release opzionali con i secrets `BUILD_CERTIFICATE_BASE64`,

@@ -7,7 +7,7 @@ options:
   developmentLanguage: it
   createIntermediateGroups: true
   groupSortPosition: top
-  xcodeVersion: "26.0"
+  xcodeVersion: "27.2"
 
 packages:
   SWCompression:
