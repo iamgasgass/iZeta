@@ -120,13 +120,40 @@ struct SystemFileIcon: View {
         }
         .frame(width: size, height: size, alignment: .bottom)
         .task(id: url) {
-            let req = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: size, height: size),
-                                                   scale: UIScreen.main.scale, representationTypes: .all)
-            if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: req) {
-                image = rep.uiImage
-                isThumbnail = rep.type == .thumbnail
+            image = nil
+            isThumbnail = false
+            if let (img, thumb) = await Self.systemIcon(for: url, isFolder: kind == .folder, size: size) {
+                image = img
+                isThumbnail = thumb
             }
         }
+    }
+
+    /// Icona fornita da iOS, la stessa che mostra l'app File: anteprima (immagini, PDF, video…)
+    /// oppure icona di sistema del tipo di file o della cartella.
+    @MainActor
+    static func systemIcon(for url: URL, isFolder: Bool, size: CGFloat) async -> (UIImage, Bool)? {
+        let scale = UIScreen.main.scale
+        let box = CGSize(width: size, height: size)
+        // Le cartelle non hanno anteprima: si chiede direttamente l'icona di sistema.
+        let types: QLThumbnailGenerator.Request.RepresentationTypes = isFolder ? .icon : .all
+        let req = QLThumbnailGenerator.Request(fileAt: url, size: box, scale: scale, representationTypes: types)
+        req.iconMode = isFolder
+        if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: req) {
+            return (rep.uiImage, rep.type == .thumbnail)
+        }
+        if !isFolder {
+            let iconReq = QLThumbnailGenerator.Request(fileAt: url, size: box, scale: scale, representationTypes: .icon)
+            if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: iconReq) {
+                return (rep.uiImage, false)
+            }
+        }
+        // Ultima risorsa: icone di sistema del documento (la più grande disponibile).
+        let icons = UIDocumentInteractionController(url: url).icons
+        if let best = icons.max(by: { $0.size.width < $1.size.width }), best.size.width >= 32 {
+            return (best, false)
+        }
+        return nil
     }
 }
 
