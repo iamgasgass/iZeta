@@ -9,7 +9,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/tsolomko/SWCompression", exact: "4.9.1"),
         .package(url: "https://github.com/abbeycode/UnrarKit", exact: "2.11.0-beta2"),
-        .package(url: "https://github.com/OlehKulykov/PLzmaSDK", revision: "4dbac7ac03ffd7f69ea5b03ec149683a351c37a9"),
+        .package(path: "../../Packages/PLzmaSDK"),
     ],
     targets: [
         .target(name: "Engine",

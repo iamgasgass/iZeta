@@ -5,7 +5,7 @@ import XCTest
 final class SevenZipTests: XCTestCase {
     private var work: URL!
     private var source: URL!
-    private let password = "Pàss wörd-ÆØ 123"
+    private let password = "Pàss wörd-ÆØ 🔐 123"
 
     override func setUpWithError() throws {
         work = FileManager.default.temporaryDirectory.appendingPathComponent("7z-\(UUID().uuidString)", isDirectory: true)
@@ -49,28 +49,31 @@ final class SevenZipTests: XCTestCase {
     private func createWith7Zip(_ name: String, _ args: [String]) throws -> URL {
         guard let tool = Self.sevenZip else { throw XCTSkip("7-Zip (7zz) non installato") }
         let dst = work.appendingPathComponent(name)
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: tool)
-        p.currentDirectoryURL = work
-        p.arguments = ["a", "-bso0", "-bsp0"] + args + [dst.path, "Cartella"]
-        p.environment = ["LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8"]
-        try p.run()
-        p.waitUntilExit()
-        XCTAssertEqual(p.terminationStatus, 0, "7zz \(args)")
+        let status = Self.spawn(tool, ["a", "-bso0", "-bsp0"] + args + [dst.path, source.path])
+        XCTAssertEqual(status, 0, "7zz \(args)")
         return dst
     }
 
     /// Verifica con 7-Zip ufficiale un archivio creato da iZeta (`7zz t`).
     private func verifyWith7Zip(_ url: URL, password: String?) throws -> Bool {
         guard let tool = Self.sevenZip else { throw XCTSkip("7-Zip (7zz) non installato") }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: tool)
-        p.arguments = ["t", "-bso0", "-bsp0", "-p\(password ?? "")", url.path]
-        p.environment = ["LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8"]
-        p.standardError = FileHandle.nullDevice
-        try p.run()
-        p.waitUntilExit()
-        return p.terminationStatus == 0
+        return Self.spawn(tool, ["t", "-bso0", "-bse0", "-bsp0", "-p\(password ?? "")", url.path]) == 0
+    }
+
+    /// Avvia un programma passando gli argomenti esattamente come byte UTF-8.
+    /// (`Process` li converte nella rappresentazione del file system, che scompone gli accenti
+    /// in NFD: «à» arriverebbe a 7-Zip come «a» + accento, cioè un'altra password.)
+    private static func spawn(_ tool: String, _ args: [String]) -> Int32 {
+        let all = [tool] + args
+        var argv: [UnsafeMutablePointer<CChar>?] = all.map { strdup($0) } + [nil]
+        var envp: [UnsafeMutablePointer<CChar>?] = ["LANG=en_US.UTF-8", "LC_ALL=en_US.UTF-8", "PATH=/usr/bin:/bin"]
+            .map { strdup($0) } + [nil]
+        defer { (argv + envp).forEach { free($0) } }
+        var pid: pid_t = 0
+        guard posix_spawn(&pid, tool, nil, nil, &argv, &envp) == 0 else { return -1 }
+        var status: Int32 = 0
+        while waitpid(pid, &status, 0) == -1 && errno == EINTR {}
+        return (status & 0x7f) == 0 ? (status >> 8) & 0xff : -1
     }
 
     private func expectError(_ expected: ArchiveError, file: StaticString = #filePath, line: UInt = #line,

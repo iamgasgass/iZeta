@@ -16,11 +16,10 @@ packages:
   UnrarKit:
     url: https://github.com/abbeycode/UnrarKit
     exactVersion: 2.11.0-beta2
-  # 7z con AES-256 (anche elenco cifrato). Fissato alla revisione del tag 1.6.2: le dipendenze
-  # per revisione possono usare i flag di compilazione C/C++ del pacchetto (-fPIC, -fno-rtti).
+  # 7z con AES-256 (anche elenco cifrato): PLzmaSDK 1.6.2 incluso come pacchetto locale con
+  # la correzione delle password Unicode (vedi Packages/PLzmaSDK/PATCHES.md).
   PLzmaSDK:
-    url: https://github.com/OlehKulykov/PLzmaSDK
-    revision: 4dbac7ac03ffd7f69ea5b03ec149683a351c37a9
+    path: Packages/PLzmaSDK
 
 settings:
   base:
