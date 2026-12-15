@@ -66,8 +66,8 @@ final class SevenZipTests: XCTestCase {
     private static func spawn(_ tool: String, _ args: [String]) -> Int32 {
         let all = [tool] + args
         var argv: [UnsafeMutablePointer<CChar>?] = all.map { strdup($0) } + [nil]
-        var envp: [UnsafeMutablePointer<CChar>?] = ["LANG=en_US.UTF-8", "LC_ALL=en_US.UTF-8", "PATH=/usr/bin:/bin"]
-            .map { strdup($0) } + [nil]
+        let environment: [String] = ["LANG=en_US.UTF-8", "LC_ALL=en_US.UTF-8", "PATH=/usr/bin:/bin"]
+        var envp: [UnsafeMutablePointer<CChar>?] = environment.map { strdup($0) } + [nil]
         defer { (argv + envp).forEach { free($0) } }
         var pid: pid_t = 0
         guard posix_spawn(&pid, tool, nil, nil, &argv, &envp) == 0 else { return -1 }
