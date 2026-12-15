@@ -1,0 +1,142 @@
+name: iZeta
+
+options:
+  bundleIdPrefix: com.iamgasgass
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: it
+  createIntermediateGroups: true
+  groupSortPosition: top
+  xcodeVersion: "26.0"
+
+packages:
+  SWCompression:
+    url: https://github.com/tsolomko/SWCompression
+    exactVersion: 4.9.1
+  UnrarKit:
+    url: https://github.com/abbeycode/UnrarKit
+    exactVersion: 2.11.0-beta2
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_BITCODE: NO
+    DEAD_CODE_STRIPPING: YES
+  configs:
+    Debug:
+      SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+    Release:
+      SWIFT_OPTIMIZATION_LEVEL: "-O"
+      SWIFT_COMPILATION_MODE: wholemodule
+
+targets:
+  iZeta:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/iZeta
+        excludes:
+          - "**/*.md"
+    dependencies:
+      - package: SWCompression
+      - package: UnrarKit
+    info:
+      path: Sources/iZeta/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: iZeta
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        ITSAppUsesNonExemptEncryption: false
+        NSFaceIDUsageDescription: iZeta usa Face ID per proteggere l'accesso ai tuoi file.
+        NSLocalNetworkUsageDescription: iZeta usa la rete locale per il trasferimento file via Wi-Fi.
+        NSPhotoLibraryAddUsageDescription: iZeta salva immagini e video estratti nella libreria Foto.
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.rarlab.rar-archive
+            UTTypeDescription: Archivio RAR
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [rar]
+              public.mime-type: [application/x-rar-compressed, application/vnd.rar]
+          - UTTypeIdentifier: org.7-zip.7-zip-archive
+            UTTypeDescription: Archivio 7-Zip
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [7z]
+              public.mime-type: [application/x-7z-compressed]
+          - UTTypeIdentifier: org.tukaani.xz-archive
+            UTTypeDescription: Archivio XZ
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [xz, txz]
+          - UTTypeIdentifier: org.lz4.lz4-archive
+            UTTypeDescription: Archivio LZ4
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [lz4]
+          - UTTypeIdentifier: com.iamgasgass.izeta.tgz
+            UTTypeDescription: Archivio TAR compresso
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [tgz, tbz, tbz2]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Archivio
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSItemContentTypes:
+              - public.zip-archive
+              - com.pkware.zip-archive
+              - com.rarlab.rar-archive
+              - org.7-zip.7-zip-archive
+              - public.tar-archive
+              - org.gnu.gnu-zip-archive
+              - public.bzip2-archive
+              - org.tukaani.xz-archive
+              - org.lz4.lz4-archive
+              - com.iamgasgass.izeta.tgz
+          - CFBundleTypeName: Documento
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.data
+              - public.content
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.iamgasgass.izeta
+        PRODUCT_NAME: iZeta
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+
+schemes:
+  iZeta:
+    build:
+      targets:
+        iZeta: all
+    run:
+      config: Debug
+    archive:
+      config: Release
