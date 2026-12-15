@@ -78,7 +78,7 @@ final class RarReader: ArchiveReader {
         let archive = try open(password: password)
         var sinkError: Error?
         do {
-            try archive.extractBufferedData(fromFileInfo: info) { chunk, _ in
+            try archive.extractBufferedData(from: info) { chunk, _ in
                 guard sinkError == nil else { return }
                 do {
                     try progress.check()
