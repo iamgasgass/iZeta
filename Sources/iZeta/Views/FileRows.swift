@@ -89,33 +89,94 @@ struct FileRow: View {
     }
 }
 
+/// Icona o miniatura di sistema (come nell'app File): icone dei documenti e delle cartelle di iOS,
+/// anteprime reali per immagini, video e PDF con le proporzioni originali.
+struct SystemFileIcon: View {
+    let url: URL
+    let kind: FileKind
+    var size: CGFloat = 96
+    @State private var image: UIImage?
+    @State private var isThumbnail = false
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .overlay {
+                        if isThumbnail {
+                            Rectangle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
+                        }
+                    }
+                    .shadow(color: .black.opacity(isThumbnail ? 0.18 : 0), radius: 2, x: 0, y: 1)
+            } else {
+                Image(systemName: kind == .folder ? "folder.fill" : "doc.fill")
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(kind == .folder ? Color(red: 0.42, green: 0.73, blue: 0.93) : Color(white: 0.92))
+                    .padding(size * 0.08)
+            }
+        }
+        .frame(width: size, height: size, alignment: .bottom)
+        .task(id: url) {
+            let req = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: size, height: size),
+                                                   scale: UIScreen.main.scale, representationTypes: .all)
+            if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: req) {
+                image = rep.uiImage
+                isThumbnail = rep.type == .thumbnail
+            }
+        }
+    }
+}
+
+/// Cella della griglia nello stile dell'app File: icona grande, nome, data e dimensione.
 struct FileGridCell: View {
     let item: FileItem
     var selected: Bool? = nil
 
     var body: some View {
-        VStack(spacing: 8) {
-            ZStack(alignment: .topTrailing) {
-                FileThumbnail(url: item.url, kind: item.kind, size: 68)
-                if let selected {
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .font(.title3)
-                        .foregroundStyle(selected ? Color.glassInk : Color.secondary)
-                        .background(Circle().fill(.ultraThinMaterial))
-                        .offset(x: 8, y: -8)
+        VStack(spacing: 6) {
+            SystemFileIcon(url: item.url, kind: item.kind, size: 96)
+                .overlay(alignment: .bottomTrailing) {
+                    if let selected {
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 22))
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(selected ? Color.white : Color.secondary, selected ? Color.accentColor : Color.clear)
+                            .background(Circle().fill(selected ? Color.clear : Color(.systemBackground).opacity(0.7)))
+                            .offset(x: 6, y: 6)
+                    }
                 }
-            }
+                .padding(.bottom, 4)
             Text(item.name)
-                .font(.system(.caption, design: .rounded, weight: .semibold))
+                .font(.system(size: 15))
+                .foregroundStyle(.primary)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .truncationMode(.middle)
-            Text(item.isDirectory ? "\(item.childCount ?? 0) elementi" : item.size.byteString)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+            VStack(spacing: 1) {
+                if !item.isDirectory {
+                    Text(Self.dateLabel(item.modified))
+                }
+                Text(item.isDirectory ? Self.countLabel(item.childCount ?? 0) : item.size.byteString)
+            }
+            .font(.system(size: 13))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, minHeight: 150)
-        .liquidGlassCard(cornerRadius: 22, borderOpacity: 0.11, shadow: false)
+        .frame(maxWidth: .infinity, alignment: .top)
+        .contentShape(Rectangle())
+    }
+
+    static func countLabel(_ n: Int) -> String { n == 1 ? "1 elemento" : "\(n) elementi" }
+
+    /// "00:13" oggi, "ieri", "l'altro ieri", altrimenti "12/10/26".
+    static func dateLabel(_ d: Date) -> String {
+        let cal = Calendar.current
+        if cal.isDateInToday(d) { return d.formatted(date: .omitted, time: .shortened) }
+        if cal.isDateInYesterday(d) { return "ieri" }
+        if let two = cal.date(byAdding: .day, value: -2, to: Date()), cal.isDate(d, inSameDayAs: two) { return "l'altro ieri" }
+        return d.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year(.twoDigits))
     }
 }
