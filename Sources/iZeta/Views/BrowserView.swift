@@ -22,7 +22,7 @@ struct BrowserView: View {
     @State private var scanning = false
     @State private var confirmDelete: [URL]?
 
-    private var isRoot: Bool { folder.standardizedFileURL == Workspace.documents.standardizedFileURL }
+    private var isRoot: Bool { FileOps.sameLocation(folder, Workspace.documents) }
     private var title: String { isRoot ? "iZeta" : folder.lastPathComponent }
 
     private var shown: [FileItem] {

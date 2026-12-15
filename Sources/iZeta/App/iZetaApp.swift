@@ -29,7 +29,7 @@ struct iZetaApp: App {
 extension LibraryStore {
     /// File ricevuto da un'altra app ("Apri con iZeta", condivisione, app File).
     func receive(_ url: URL) async {
-        let insideDocs = url.standardizedFileURL.path.hasPrefix(Workspace.documents.standardizedFileURL.path + "/")
+        let insideDocs = FileOps.isInside(url, Workspace.documents)
         if insideDocs && !url.path.contains("/Inbox/") {
             pendingOpen = url
             return
@@ -82,7 +82,7 @@ struct RootView: View {
                     .tabItem { Label("Impostazioni", systemImage: "slider.horizontal.3") }
                     .tag(3)
             }
-            .tint(Color.glassInk)
+            .tint(Color.izetaAccent)
 
             if let op = library.operation {
                 OperationHUD(operation: op)
@@ -172,7 +172,7 @@ struct OperationHUD: View {
                                     subtitle: operation.detail.isEmpty ? "Preparazione…" : operation.detail,
                                     symbol: operation.symbol)
                 ProgressView(value: operation.fraction)
-                    .tint(Color.glassInk)
+                    .tint(Color.izetaAccent)
                 HStack {
                     Text("\(Int(operation.fraction * 100))%")
                         .font(.system(.subheadline, design: .rounded, weight: .semibold))

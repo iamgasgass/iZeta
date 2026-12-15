@@ -28,7 +28,7 @@ struct SettingsView: View {
                 Picker("Se un file esiste già", selection: $s.overwrite) {
                     ForEach(ArchiveService.Overwrite.allCases) { Text($0.label).tag($0) }
                 }
-                .tint(Color.glassInk)
+                .tint(Color.izetaAccent)
                 Toggle("Sposta l'archivio nel Cestino dopo l'estrazione", isOn: $s.deleteArchiveAfterExtract)
                 Toggle("Apri la cartella dopo l'estrazione", isOn: $s.openFolderAfterExtract)
                 Toggle("Ignora file di sistema macOS/Windows", isOn: $s.hideMacJunkInArchives)
@@ -38,12 +38,12 @@ struct SettingsView: View {
                 Picker("Formato predefinito", selection: $s.defaultFormat) {
                     ForEach(CreateFormat.allCases.filter { !$0.singleFileOnly }) { Text($0.label).tag($0) }
                 }
-                .tint(Color.glassInk)
+                .tint(Color.izetaAccent)
                 Toggle("ZIP senza compressione (più veloce)", isOn: $s.storeOnly)
                 Picker("Cifratura ZIP", selection: $s.defaultEncryption) {
                     ForEach(ZipWriter.Encryption.allCases) { Text($0.label).tag($0) }
                 }
-                .tint(Color.glassInk)
+                .tint(Color.izetaAccent)
                 Toggle("Escludi file di sistema", isOn: $s.excludeSystemFiles)
             }
 

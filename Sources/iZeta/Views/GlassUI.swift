@@ -11,6 +11,12 @@ import SwiftUI
 import UIKit
 
 extension Color {
+    /// Colore d'accento di iZeta: il viola della cartella dell'icona (più chiaro nell'aspetto scuro).
+    static let izetaAccent = Color(uiColor: UIColor {
+        $0.userInterfaceStyle == .dark
+            ? UIColor(red: 140 / 255, green: 124 / 255, blue: 255 / 255, alpha: 1)
+            : UIColor(red: 102 / 255, green: 84 / 255, blue: 232 / 255, alpha: 1)
+    })
     /// Inchiostro del vetro: bianco con l'aspetto scuro, nero con quello chiaro.
     static let glassInk = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? .white : .black })
     /// Linee e riempimenti del vetro (bordi, cerchi): bianco nello scuro, nero attenuato nel chiaro.
@@ -245,12 +251,14 @@ struct LiquidGlassButtonStyle: ButtonStyle {
                     if prominent {
                         Capsule()
                             .fill(Color.clear)
-                            .glassEffect(.regular.tint(Color.glassLine.opacity(0.10)).interactive(), in: Capsule())
+                            .glassEffect(.regular.tint(Color.izetaAccent.opacity(0.55)).interactive(), in: Capsule())
                     } else {
                         Capsule()
                             .fill(Color.clear)
                             .glassEffect(.regular.interactive(), in: Capsule())
                     }
+                } else if prominent {
+                    Capsule().fill(Color.izetaAccent.opacity(0.85))
                 } else {
                     Capsule().fill(.ultraThinMaterial)
                 }

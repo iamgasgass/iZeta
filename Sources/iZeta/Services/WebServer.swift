@@ -133,9 +133,7 @@ private final class HTTPConnection {
     private func libraryURL(_ rel: String?) -> URL? {
         let clean = ArchiveEntry.normalize(rel ?? "")
         let u = Workspace.url(forRelative: clean)
-        let root = Workspace.documents.standardizedFileURL.path
-        let p = u.standardizedFileURL.path
-        return (p == root || p.hasPrefix(root + "/")) ? u : nil
+        return FileOps.isInside(u, Workspace.documents, orSame: true) ? u : nil
     }
 
     private func route() {

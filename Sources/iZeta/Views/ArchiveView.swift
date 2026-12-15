@@ -260,7 +260,7 @@ struct ArchiveFolderView: View {
             if selecting {
                 Image(systemName: selection.contains(e.id) ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(selection.contains(e.id) ? Color.glassInk : Color.secondary)
+                    .foregroundStyle(selection.contains(e.id) ? Color.izetaAccent : Color.secondary)
             }
             FileThumbnail(url: URL(fileURLWithPath: e.name), kind: kind, size: 40)
             VStack(alignment: .leading, spacing: 3) {

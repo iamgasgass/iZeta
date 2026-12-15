@@ -49,7 +49,7 @@ struct FileRow: View {
             if let selected {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(selected ? Color.glassInk : Color.secondary)
+                    .foregroundStyle(selected ? Color.izetaAccent : Color.secondary)
                     .contentTransition(.symbolEffect(.replace))
             }
             FileThumbnail(url: item.url, kind: item.kind)
@@ -165,7 +165,7 @@ struct FileGridCell: View {
                         Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                             .font(.system(size: 22))
                             .symbolRenderingMode(.palette)
-                            .foregroundStyle(selected ? Color.white : Color.secondary, selected ? Color.accentColor : Color.clear)
+                            .foregroundStyle(selected ? Color.white : Color.secondary, selected ? Color.izetaAccent : Color.clear)
                             .background(Circle().fill(selected ? Color.clear : Color(.systemBackground).opacity(0.7)))
                             .offset(x: 6, y: 6)
                     }

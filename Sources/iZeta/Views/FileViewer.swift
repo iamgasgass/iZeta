@@ -18,7 +18,7 @@ struct FileViewer: View {
     }
 
     private var kind: FileKind { FileKind.of(url) }
-    private var inLibrary: Bool { url.standardizedFileURL.path.hasPrefix(Workspace.documents.standardizedFileURL.path) }
+    private var inLibrary: Bool { FileOps.isInside(url, Workspace.documents) }
 
     var body: some View {
         content
@@ -77,7 +77,8 @@ struct FileViewer: View {
         let all = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [])
             .filter { [.image, .video].contains(FileKind.of($0)) }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-        guard let i = all.firstIndex(where: { $0.standardizedFileURL == url.standardizedFileURL }) else { return [url] }
+        let target = FileOps.canonicalPath(url)
+        guard let i = all.firstIndex(where: { FileOps.canonicalPath($0) == target }) else { return [url] }
         return Array(all[i...] + all[..<i])
     }
 

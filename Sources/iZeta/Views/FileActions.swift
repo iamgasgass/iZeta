@@ -84,19 +84,17 @@ enum Extraction {
                 let r = try ArchiveService.extract(reader, entries: selected, to: dest, password: remembered,
                                                    overwrite: overwrite, stripPrefix: strip, progress: progress)
                 if deleteAfter && r.failures.isEmpty { try? FileOps.moveToTrash(archive) }
-                if !r.failures.isEmpty { return "Estratti \(r.written.count) file, \(r.failures.count) errori" }
-                return "Estratti \(r.written.count) file"
+                if !r.failures.isEmpty {
+                    let first = r.failures.prefix(3).map { "\($0.0): \($0.1)" }.joined(separator: "\n")
+                    throw ArchiveError.io(r.summary + ":\n" + first)
+                }
+                return r.summary
             }
             if ok && needsSheet { sheet.wrappedValue = .extract(archive, into: parent) }
         }
     }
 }
 
-extension ArchiveCreator {
-    static func isJunkPath(_ path: String) -> Bool {
-        path.split(separator: "/").contains { isSystemJunk(String($0)) }
-    }
-}
 
 /// Menu contestuale standard di un file o cartella.
 struct FileContextMenu: View {

@@ -53,12 +53,9 @@ enum DirectoryListing {
         var out: [ArchiveEntry] = []
         let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey, .isSymbolicLinkKey]
         guard let en = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys) else { return out }
-        let base = root.standardizedFileURL.resolvingSymlinksInPath().path
         for case let u as URL in en {
             let v = try? u.resourceValues(forKeys: Set(keys))
-            var rel = u.standardizedFileURL.resolvingSymlinksInPath().path
-            if rel.hasPrefix(base) { rel = String(rel.dropFirst(base.count)) } else { rel = u.lastPathComponent }
-            let p = ArchiveEntry.normalize(rel)
+            let p = ArchiveEntry.normalize(CanonicalPath.relative(u, to: root) ?? u.lastPathComponent)
             guard !p.isEmpty else { continue }
             var e = ArchiveEntry(id: out.count, path: p, isDirectory: v?.isDirectory ?? false, size: Int64(v?.fileSize ?? 0))
             e.modified = v?.contentModificationDate

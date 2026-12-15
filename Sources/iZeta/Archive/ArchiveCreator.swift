@@ -94,6 +94,11 @@ enum ArchiveCreator {
             || name == ".Spotlight-V100" || name == ".Trashes" || name == ".fseventsd"
     }
 
+    /// Vero se il percorso passa da un file o una cartella di sistema (__MACOSX, ._*, .DS_Store…).
+    static func isJunkPath(_ path: String) -> Bool {
+        path.split(separator: "/").contains { isSystemJunk(String($0)) }
+    }
+
     private struct Item {
         let url: URL
         let name: String
@@ -112,15 +117,13 @@ enum ArchiveCreator {
             if v?.isDirectory == true {
                 items.append(Item(url: src, name: baseName, isDirectory: true, isSymlink: false, size: 0))
                 let en = FileManager.default.enumerator(at: src, includingPropertiesForKeys: keys, options: []) { _, _ in true }
-                let base = src.standardizedFileURL.path
                 while let u = en?.nextObject() as? URL {
                     if options.excludeSystemFiles && isSystemJunk(u.lastPathComponent) {
                         en?.skipDescendants()
                         continue
                     }
                     let uv = try? u.resourceValues(forKeys: Set(keys))
-                    let full = u.standardizedFileURL.path
-                    let rel = full.hasPrefix(base) ? String(full.dropFirst(base.count)) : "/" + u.lastPathComponent
+                    let rel = "/" + (CanonicalPath.relative(u, to: src) ?? u.lastPathComponent)
                     items.append(Item(url: u, name: baseName + rel, isDirectory: uv?.isDirectory == true && uv?.isSymbolicLink != true,
                                       isSymlink: uv?.isSymbolicLink == true, size: Int64(uv?.fileSize ?? 0)))
                 }

@@ -48,7 +48,7 @@ struct CompressSheet: View {
                         ForEach(formats) { Text($0.label).tag($0) }
                     }
                     .pickerStyle(.menu)
-                    .tint(Color.glassInk)
+                    .tint(Color.izetaAccent)
                     .glassInset()
                     Text(format.summary).font(.footnote).foregroundStyle(.secondary)
                 }
@@ -251,7 +251,7 @@ struct ExtractSheet: View {
                         Picker("Se un file esiste già", selection: $overwrite) {
                             ForEach(ArchiveService.Overwrite.allCases) { Text($0.label).tag($0) }
                         }
-                        .tint(Color.glassInk)
+                        .tint(Color.izetaAccent)
                         if selected == nil {
                             Toggle("Sposta l'archivio nel Cestino dopo l'estrazione", isOn: $deleteAfter)
                         }
@@ -340,9 +340,9 @@ struct ExtractSheet: View {
                 if del && r.failures.isEmpty { try? FileOps.moveToTrash(src) }
                 if !r.failures.isEmpty {
                     let first = r.failures.prefix(3).map { "\($0.0): \($0.1)" }.joined(separator: "\n")
-                    throw ArchiveError.io("Estratti \(r.written.count) file; \(r.failures.count) non riusciti:\n\(first)")
+                    throw ArchiveError.io(r.summary + ":\n" + first)
                 }
-                return "Estratti \(r.written.count) file" + (r.skipped > 0 ? " (\(r.skipped) saltati)" : "")
+                return r.summary
             }
             if ok && openAfter && intoFolder { library.pendingOpen = dest }
         }
@@ -441,11 +441,11 @@ private struct FolderPickerLevel: View {
     }
 
     private func load() {
-        let ex = Set(excluded.map { $0.standardizedFileURL.path })
+        let ex = Set(excluded.map { FileOps.canonicalPath($0) })
         folders = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey],
                                                                   options: [.skipsHiddenFiles])) ?? [])
             .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
-            .filter { !ex.contains($0.standardizedFileURL.path) && $0.lastPathComponent != "Inbox" }
+            .filter { !ex.contains(FileOps.canonicalPath($0)) && $0.lastPathComponent != "Inbox" }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 }

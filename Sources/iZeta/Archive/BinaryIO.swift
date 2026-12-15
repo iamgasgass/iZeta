@@ -103,3 +103,30 @@ enum DOSDate {
         return (date, time)
     }
 }
+
+/// Percorso canonico confrontabile. Su iOS la stessa cartella può arrivare come "/private/var/…"
+/// o "/var/…" a seconda dell'API che ha prodotto l'URL (gli enumeratori di FileManager, per
+/// esempio, usano la prima forma). Si risolve la parte esistente del percorso, anche se il file
+/// finale non esiste ancora, e si riattacca il resto.
+enum CanonicalPath {
+    static func of(_ url: URL) -> String {
+        let fm = FileManager.default
+        var existing = url.standardizedFileURL
+        var tail: [String] = []
+        while !fm.fileExists(atPath: existing.path), existing.pathComponents.count > 1 {
+            tail.insert(existing.lastPathComponent, at: 0)
+            existing.deleteLastPathComponent()
+        }
+        var p = existing.resolvingSymlinksInPath().path
+        if p.hasPrefix("/private/var/") { p = String(p.dropFirst("/private".count)) }
+        for c in tail { p = (p as NSString).appendingPathComponent(c) }
+        return p
+    }
+
+    /// Percorso di `url` relativo a `base` ("" se coincidono, nil se è fuori).
+    static func relative(_ url: URL, to base: URL) -> String? {
+        let p = of(url), b = of(base)
+        if p == b { return "" }
+        return p.hasPrefix(b + "/") ? String(p.dropFirst(b.count + 1)) : nil
+    }
+}

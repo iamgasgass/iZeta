@@ -30,8 +30,8 @@ enum Workspace {
     static var inbox: URL { documents.appendingPathComponent("Inbox", isDirectory: true) }
 
     static func relativePath(_ url: URL) -> String {
-        let base = documents.standardizedFileURL.resolvingSymlinksInPath().path
-        let p = url.standardizedFileURL.resolvingSymlinksInPath().path
+        let base = FileOps.canonicalPath(documents)
+        let p = FileOps.canonicalPath(url)
         if p == base { return "" }
         return p.hasPrefix(base + "/") ? String(p.dropFirst(base.count + 1)) : p
     }
@@ -88,6 +88,19 @@ enum FileOps {
 
     static func archiveBaseName(_ url: URL) -> String { splitName(url.lastPathComponent).0 }
 
+    /// Percorso canonico confrontabile. Su iOS la stessa cartella può arrivare come
+    /// "/private/var/…" o "/var/…" a seconda dell'API che ha prodotto l'URL: si risolve la parte
+    /// esistente del percorso (anche se il file finale non esiste ancora) e si riattacca il resto.
+    static func canonicalPath(_ url: URL) -> String { CanonicalPath.of(url) }
+
+    /// Vero se `url` si trova dentro `dir` (o coincide, con `orSame`).
+    static func isInside(_ url: URL, _ dir: URL, orSame: Bool = false) -> Bool {
+        let p = canonicalPath(url), d = canonicalPath(dir)
+        return p.hasPrefix(d + "/") || (orSame && p == d)
+    }
+
+    static func sameLocation(_ a: URL, _ b: URL) -> Bool { canonicalPath(a) == canonicalPath(b) }
+
     static func copy(_ src: URL, into dir: URL) throws -> URL {
         let dst = uniqueURL(dir.appendingPathComponent(src.lastPathComponent))
         try FileManager.default.copyItem(at: src, to: dst)
@@ -95,8 +108,8 @@ enum FileOps {
     }
 
     static func move(_ src: URL, into dir: URL) throws -> URL {
-        if src.deletingLastPathComponent().standardizedFileURL == dir.standardizedFileURL { return src }
-        if dir.standardizedFileURL.path.hasPrefix(src.standardizedFileURL.path + "/") {
+        if sameLocation(src.deletingLastPathComponent(), dir) { return src }
+        if isInside(dir, src, orSame: true) {
             throw ArchiveError.io("Non puoi spostare una cartella dentro sé stessa.")
         }
         let dst = uniqueURL(dir.appendingPathComponent(src.lastPathComponent))

@@ -61,6 +61,15 @@ enum ArchiveService {
         var written: [URL] = []
         var skipped = 0
         var failures: [(String, String)] = []
+
+        /// Riepilogo per l'utente: dice sempre perché un file non è stato scritto.
+        var summary: String {
+            var s = written.count == 1 ? "Estratto 1 file" : "Estratti \(written.count) file"
+            if written.isEmpty && failures.isEmpty && skipped == 0 { s = "L'archivio non contiene file da estrarre" }
+            if skipped > 0 { s += skipped == 1 ? " · 1 già presente saltato" : " · \(skipped) già presenti o non sicuri saltati" }
+            if !failures.isEmpty { s += " · \(failures.count) non riusciti" }
+            return s
+        }
     }
 
     /// Estrae le voci indicate (e il contenuto delle cartelle selezionate) dentro `destination`.
@@ -82,7 +91,6 @@ enum ArchiveService {
         let total = Double(max(1, list.reduce(Int64(0)) { $0 + max(0, $1.size) }))
         var done: Int64 = 0
         var result = ExtractResult()
-        let root = destination.standardizedFileURL.path
         var dates: [(URL, Date)] = []
 
         // 7z: decompressione in un solo passaggio (blocchi solidi) prima della scrittura.
@@ -109,9 +117,10 @@ enum ArchiveService {
                 rel = String(rel.dropFirst(stripPrefix.count + 1))
             }
             guard !rel.isEmpty else { continue }
+            // protezione "zip slip": percorso relativo senza risalite, verificato in modo lessicale
+            // (indipendente da /var ↔ /private/var e dall'esistenza dei file)
+            guard Self.isSafeRelative(rel) else { result.skipped += 1; continue }
             var target = destination.appendingPathComponent(rel)
-            // protezione "zip slip": nessuna scrittura fuori dalla destinazione
-            guard target.standardizedFileURL.path.hasPrefix(root + "/") else { result.skipped += 1; continue }
             progress.update(Double(done) / total, e.name)
             if e.isDirectory {
                 try? fm.createDirectory(at: target, withIntermediateDirectories: true)
@@ -130,8 +139,7 @@ enum ArchiveService {
                 var link = e.linkTarget
                 if link == nil, let z = reader as? ZipArchiveReader { link = z.linkTarget(e, password: password) }
                 // solo collegamenti relativi che restano nella destinazione
-                if let link, !link.hasPrefix("/"),
-                   target.deletingLastPathComponent().appendingPathComponent(link).standardizedFileURL.path.hasPrefix(root) {
+                if let link, Self.linkStaysInside(link, from: (rel as NSString).deletingLastPathComponent) {
                     try? fm.createSymbolicLink(atPath: target.path, withDestinationPath: link)
                 }
                 continue
@@ -166,6 +174,28 @@ enum ArchiveService {
         for (u, d) in dates.reversed() { try? fm.setAttributes([.modificationDate: d], ofItemAtPath: u.path) }
         progress.update(1)
         return result
+    }
+
+    /// Percorso relativo sicuro: niente "/" iniziale né componenti "..".
+    static func isSafeRelative(_ rel: String) -> Bool {
+        !rel.hasPrefix("/") && !rel.split(separator: "/").contains("..")
+    }
+
+    /// Vero se un collegamento simbolico relativo, creato nella cartella `dir` (relativa alla
+    /// destinazione), punta ancora dentro la destinazione.
+    static func linkStaysInside(_ link: String, from dir: String) -> Bool {
+        guard !link.isEmpty, !link.hasPrefix("/") else { return false }
+        var stack = dir.split(separator: "/").map(String.init)
+        for c in link.split(separator: "/").map(String.init) {
+            if c == "." || c.isEmpty { continue }
+            if c == ".." {
+                if stack.isEmpty { return false }
+                stack.removeLast()
+            } else {
+                stack.append(c)
+            }
+        }
+        return true
     }
 
     /// Verifica l'integrità decomprimendo tutto senza scrivere su disco.
