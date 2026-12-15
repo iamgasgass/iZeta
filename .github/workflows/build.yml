@@ -12,6 +12,11 @@ on:
         type: choice
         options: [Release, Debug]
         default: Release
+      xcode_channel:
+        description: "Xcode da usare: ultima versione stabile o anche beta/RC"
+        type: choice
+        options: [stable, beta]
+        default: stable
 
 permissions:
   contents: write
@@ -36,8 +41,30 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Versione Xcode
-        run: xcodebuild -version
+      - name: Seleziona l'Xcode più recente
+        env:
+          CHANNEL: ${{ inputs.xcode_channel || 'stable' }}
+        run: |
+          echo "Xcode installati:"; ls -d /Applications/Xcode*.app
+          best=""; bestv=""
+          for app in /Applications/Xcode*.app; do
+            [ -L "$app" ] && continue
+            if [ "$CHANNEL" != "beta" ] && echo "$app" | grep -qiE 'beta|_rc|release.candidate'; then continue; fi
+            v=$(defaults read "$app/Contents/Info" CFBundleShortVersionString 2>/dev/null) || continue
+            if [ -z "$bestv" ] || [ "$(printf '%s\n%s\n' "$bestv" "$v" | sort -V | tail -1)" = "$v" ]; then
+              best="$app"; bestv="$v"
+            fi
+          done
+          test -n "$best" || { echo "::error::Nessun Xcode trovato"; exit 1; }
+          echo "Uso $best ($bestv)"
+          sudo xcode-select -s "$best/Contents/Developer"
+          xcodebuild -version
+          # piattaforma iOS assente nella versione scelta: la scarica
+          if ! xcodebuild -showsdks | grep -q iphoneos; then
+            sudo xcodebuild -downloadPlatform iOS
+          fi
+          xcodebuild -showsdks | grep -i iphoneos
+          echo "### Xcode $bestv" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Installa XcodeGen
         run: brew install xcodegen
