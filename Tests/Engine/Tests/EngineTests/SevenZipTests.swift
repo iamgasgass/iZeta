@@ -5,7 +5,7 @@ import XCTest
 final class SevenZipTests: XCTestCase {
     private var work: URL!
     private var source: URL!
-    private let password = "Pàss wörd-ÆØ 🔐 123"
+    private let password = "Pàss wörd-ÆØ 123"
 
     override func setUpWithError() throws {
         work = FileManager.default.temporaryDirectory.appendingPathComponent("7z-\(UUID().uuidString)", isDirectory: true)
@@ -53,10 +53,24 @@ final class SevenZipTests: XCTestCase {
         p.executableURL = URL(fileURLWithPath: tool)
         p.currentDirectoryURL = work
         p.arguments = ["a", "-bso0", "-bsp0"] + args + [dst.path, "Cartella"]
+        p.environment = ["LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8"]
         try p.run()
         p.waitUntilExit()
         XCTAssertEqual(p.terminationStatus, 0, "7zz \(args)")
         return dst
+    }
+
+    /// Verifica con 7-Zip ufficiale un archivio creato da iZeta (`7zz t`).
+    private func verifyWith7Zip(_ url: URL, password: String?) throws -> Bool {
+        guard let tool = Self.sevenZip else { throw XCTSkip("7-Zip (7zz) non installato") }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: tool)
+        p.arguments = ["t", "-bso0", "-bsp0", "-p\(password ?? "")", url.path]
+        p.environment = ["LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8"]
+        p.standardError = FileHandle.nullDevice
+        try p.run()
+        p.waitUntilExit()
+        return p.terminationStatus == 0
     }
 
     private func expectError(_ expected: ArchiveError, file: StaticString = #filePath, line: UInt = #line,
@@ -72,12 +86,14 @@ final class SevenZipTests: XCTestCase {
     }
 
     /// Confronta i file estratti con l'originale, byte per byte.
-    private func assertSameTree(_ extracted: URL, file: StaticString = #filePath, line: UInt = #line) throws {
+    private func assertSameTree(_ extracted: URL, emptyDirs: Bool = true,
+                                file: StaticString = #filePath, line: UInt = #line) throws {
         let fm = FileManager.default
         let en = fm.enumerator(at: source, includingPropertiesForKeys: [.isDirectoryKey])!
         var count = 0
         while let u = en.nextObject() as? URL {
             let rel = String(u.standardizedFileURL.path.dropFirst(source.standardizedFileURL.path.count + 1))
+            if !emptyDirs && rel == "vuota" { continue }
             let other = extracted.appendingPathComponent("Cartella").appendingPathComponent(rel)
             var isDir: ObjCBool = false
             XCTAssertTrue(fm.fileExists(atPath: other.path, isDirectory: &isDir), "manca \(rel)", file: file, line: line)
@@ -91,7 +107,7 @@ final class SevenZipTests: XCTestCase {
         XCTAssertEqual(count, 5, file: file, line: line)
     }
 
-    private func checkEncryptedArchive(_ url: URL, namesHidden: Bool) throws {
+    private func checkEncryptedArchive(_ url: URL, namesHidden: Bool, emptyDirs: Bool = true) throws {
         XCTAssertEqual(ArchiveFormat.detect(url), .sevenZip)
         XCTAssertEqual(SevenZipProbe.headerIsEncrypted(url), namesHidden)
 
@@ -111,7 +127,7 @@ final class SevenZipTests: XCTestCase {
         XCTAssertTrue(reader.checkPassword(password))
         XCTAssertFalse(reader.checkPassword("sbagliata"))
         XCTAssertEqual(reader.fileCount, 5)
-        XCTAssertTrue(reader.entries.contains { $0.path == "Cartella/vuota" && $0.isDirectory })
+        if emptyDirs { XCTAssertTrue(reader.entries.contains { $0.path == "Cartella/vuota" && $0.isDirectory }) }
         XCTAssertTrue(reader.entries.contains { $0.path == "Cartella/sub/àccénti è ✓.txt" })
 
         // anteprima di una voce singola
@@ -122,7 +138,7 @@ final class SevenZipTests: XCTestCase {
         let out = work.appendingPathComponent("out-\(url.lastPathComponent)")
         let r = try ArchiveService.extract(reader, to: out, password: password, overwrite: .replace, progress: ArchiveProgress())
         XCTAssertTrue(r.failures.isEmpty, "\(r.failures)")
-        try assertSameTree(out)
+        try assertSameTree(out, emptyDirs: emptyDirs)
 
         // estrazione con password errata
         if !namesHidden {
@@ -150,11 +166,13 @@ final class SevenZipTests: XCTestCase {
     // MARK: Archivi creati da iZeta
 
     func testAppEncryptedNames() throws {
-        try checkEncryptedArchive(try createWithApp("nomi-cifrati.7z", password: password, encryptNames: true), namesHidden: true)
+        try checkEncryptedArchive(try createWithApp("nomi-cifrati.7z", password: password, encryptNames: true),
+                                  namesHidden: true, emptyDirs: false)
     }
 
     func testAppEncryptedContentOnly() throws {
-        try checkEncryptedArchive(try createWithApp("contenuto-cifrato.7z", password: password, encryptNames: false), namesHidden: false)
+        try checkEncryptedArchive(try createWithApp("contenuto-cifrato.7z", password: password, encryptNames: false),
+                                  namesHidden: false, emptyDirs: false)
     }
 
     func testAppPlain() throws {
@@ -165,7 +183,7 @@ final class SevenZipTests: XCTestCase {
         let out = work.appendingPathComponent("out-normale")
         let r = try ArchiveService.extract(reader, to: out, password: nil, overwrite: .replace, progress: ArchiveProgress())
         XCTAssertTrue(r.failures.isEmpty)
-        try assertSameTree(out)
+        try assertSameTree(out, emptyDirs: false)
         XCTAssertEqual(try ArchiveService.test(reader, password: nil, progress: ArchiveProgress()).count, 0)
     }
 
@@ -221,5 +239,19 @@ final class SevenZipTests: XCTestCase {
         let problems = try ArchiveService.test(reader, password: password, progress: ArchiveProgress())
         XCTAssertTrue(problems.contains { $0.0.hasSuffix("casuale.bin") }, "\(problems)")
         XCTAssertFalse(problems.contains { $0.0.hasSuffix("leggimi.txt") }, "\(problems)")
+    }
+
+    /// Password ASCII, accentate ed emoji: compatibilità in entrambe le direzioni con 7-Zip.
+    func testPasswordInterop() throws {
+        var report: [String] = []
+        for (n, pw) in ["abc123", "Pàss wörd-ÆØ", "ключ 密码", "emoji 🔐"].enumerated() {
+            let fromTool = try createWith7Zip("interop-\(n).7z", ["-p\(pw)", "-mhe=on"])
+            let opened = (try? ArchiveService.open(fromTool, password: pw)) != nil
+            let fromApp = try createWithApp("interop-app-\(n).7z", password: pw, encryptNames: true)
+            let verified = try verifyWith7Zip(fromApp, password: pw)
+            report.append("«\(pw)»: 7-Zip→iZeta \(opened ? "OK" : "NO"), iZeta→7-Zip \(verified ? "OK" : "NO")")
+        }
+        print("INTEROP\n" + report.joined(separator: "\n"))
+        XCTAssertFalse(report.contains { $0.contains("NO") }, report.joined(separator: "\n"))
     }
 }

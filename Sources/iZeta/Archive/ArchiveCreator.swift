@@ -47,7 +47,7 @@ enum CreateFormat: String, CaseIterable, Identifiable, Codable {
     var summary: String {
         switch self {
         case .zip: return "Universale, apribile ovunque. Supporta la password."
-        case .sevenZip: return "Compressione LZMA2 fortissima. Password AES-256, anche sui nomi dei file."
+        case .sevenZip: return "Compressione LZMA2 fortissima. Password AES-256, anche sui nomi dei file. Le cartelle vuote non vengono incluse."
         case .tar: return "Contenitore senza compressione, conserva permessi e date."
         case .tarGz: return "Standard su Linux e macOS, veloce."
         case .tarBz2: return "Compressione più forte di GZip, più lenta."
@@ -169,22 +169,9 @@ enum ArchiveCreator {
             try w.finish(comment: options.comment)
 
         case .sevenZip:
-            let items = collect(sources, options: options)
-            // cartelle che contengono qualcosa: le altre vanno aggiunte esplicitamente per non perderle
-            var parents = Set<String>()
-            for it in items {
-                var p = (it.name as NSString).deletingLastPathComponent
-                while !p.isEmpty, p != "/", parents.insert(p).inserted { p = (p as NSString).deletingLastPathComponent }
-            }
-            var entries: [(URL, String)] = []
-            for it in items where !it.isSymlink {
-                if it.isDirectory {
-                    let empty = (try? fm.contentsOfDirectory(atPath: it.url.path))?.isEmpty ?? false
-                    if !parents.contains(it.name) && empty { entries.append((it.url, it.name)) }
-                } else {
-                    entries.append((it.url, it.name))
-                }
-            }
+            // Il motore 7z registra solo i file: le cartelle vengono ricreate dai percorsi,
+            // quelle vuote non sono incluse.
+            let entries = collect(sources, options: options).filter { !$0.isDirectory && !$0.isSymlink }.map { ($0.url, $0.name) }
             guard !entries.isEmpty else { throw ArchiveError.io("non c'è niente da comprimere") }
             try SevenZipEngine.create(destination, entries: entries,
                                       password: options.password.isEmpty ? nil : options.password,
