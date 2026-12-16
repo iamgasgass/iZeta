@@ -70,6 +70,16 @@ jobs:
           sleep 8
           xcrun simctl io "$UDID" screenshot shots/3-griglia-scura.png
 
+      - name: Schermate nel log (per chi non può scaricare gli artifact)
+        if: always()
+        run: |
+          for f in shots/*.png; do
+            sips -s format jpeg -s formatOptions 72 -Z 1100 "$f" --out "${f%.png}.jpg" >/dev/null
+            echo "IMG-BEGIN $(basename "${f%.png}").jpg"
+            base64 -i "${f%.png}.jpg" | tr -d '\n'; echo
+            echo "IMG-END"
+          done
+
       - uses: actions/upload-artifact@v6
         if: always()
         with:
