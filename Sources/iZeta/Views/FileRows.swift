@@ -142,6 +142,9 @@ struct SystemFileIcon: View {
         // Cartelle: sui dispositivi reali iOS restituisce risultati incoerenti (segnaposto grigio se
         // vuota, icona da documento se contiene sottocartelle). Si usa sempre l'icona di iZeta.
         if isFolder { return nil }
+        // Tipi per cui iOS ha solo il segnaposto grigio (.ipa, .conf, sconosciuti): nessuna richiesta
+        // a iOS, si mostra la pagina bianca del documento generico (KindIcon).
+        if IconPolicy.usesGenericDocument(url) { return nil }
         let mtime = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?
             .timeIntervalSinceReferenceDate ?? 0
         let key = "\(url.path)|\(Int(size))|\(mtime)" as NSString
@@ -161,7 +164,7 @@ struct SystemFileIcon: View {
         var result: (UIImage, Bool)?
         // Anteprima del contenuto. Anche qui iOS può restituire il segnaposto grigio (per esempio
         // l'icona generica delle app per gli .ipa): va scartato, e si passa all'icona del tipo.
-        if !forceInherited {
+        if !forceInherited, IconPolicy.allowsThumbnail(url) {
             let req = QLThumbnailGenerator.Request(fileAt: url, size: box, scale: scale, representationTypes: .thumbnail)
             if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: req),
                rep.type == .thumbnail, !IconAnalysis.isGenericPlaceholder(rep.cgImage) {
@@ -272,6 +275,9 @@ struct KindIcon: View {
                 .resizable()
                 .interpolation(.high)
                 .scaledToFit()
+        } else if kind == .other || IconPolicy.usesGenericDocument(url) {
+            // come l'app File per i tipi senza icona propria (.ipa, .conf, sconosciuti)
+            GenericDocumentIcon(size: size)
         } else {
             page
         }
@@ -308,6 +314,65 @@ struct KindIcon: View {
         }
         .frame(width: w, height: h)
         .padding(.bottom, size * 0.02)
+    }
+}
+
+/// Icona di documento generico nello stile di iOS: pagina bianca, angoli arrotondati e angolo in
+/// alto a destra piegato verso l'interno. Uguale nel tema chiaro e scuro, come nell'app File.
+struct GenericDocumentIcon: View {
+    var size: CGFloat
+
+    var body: some View {
+        let h = size * 0.86, w = h * 0.735, f = w * 0.32
+        return ZStack(alignment: .topLeading) {
+            GenericPageShape(fold: f, radius: w * 0.05)
+                .fill(LinearGradient(colors: [Color(white: 1.0), Color(white: 0.965)], startPoint: .top, endPoint: .bottom))
+                .shadow(color: .black.opacity(0.13), radius: size * 0.012, y: size * 0.006)
+                .overlay(GenericPageShape(fold: f, radius: w * 0.05).stroke(Color.black.opacity(0.09), lineWidth: 0.5))
+            GenericFlapShape(radius: f * 0.16)
+                .fill(LinearGradient(colors: [Color(white: 0.84), Color(white: 0.95), Color.white],
+                                     startPoint: .topTrailing, endPoint: .bottomLeading))
+                .shadow(color: .black.opacity(0.16), radius: size * 0.01, x: -size * 0.004, y: size * 0.006)
+                .frame(width: f, height: f)
+                .offset(x: w - f)
+        }
+        .frame(width: w, height: h)
+        .frame(width: size, height: size)
+    }
+}
+
+/// Contorno della pagina: angolo in alto a destra tagliato in diagonale.
+private struct GenericPageShape: Shape {
+    let fold: CGFloat
+    let radius: CGFloat
+    func path(in r: CGRect) -> Path {
+        let c = radius
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + c, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - fold, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.minY + fold))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - c))
+        p.addQuadCurve(to: CGPoint(x: r.maxX - c, y: r.maxY), control: CGPoint(x: r.maxX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX + c, y: r.maxY))
+        p.addQuadCurve(to: CGPoint(x: r.minX, y: r.maxY - c), control: CGPoint(x: r.minX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + c))
+        p.addQuadCurve(to: CGPoint(x: r.minX + c, y: r.minY), control: CGPoint(x: r.minX, y: r.minY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// Lembo piegato: triangolo con l'angolo retto in basso a sinistra, arrotondato.
+private struct GenericFlapShape: Shape {
+    let radius: CGFloat
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY - radius))
+        p.addQuadCurve(to: CGPoint(x: r.minX + radius, y: r.maxY), control: CGPoint(x: r.minX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+        p.closeSubpath()
+        return p
     }
 }
 
