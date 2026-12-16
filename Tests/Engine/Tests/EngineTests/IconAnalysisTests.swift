@@ -15,6 +15,33 @@ final class IconAnalysisTests: XCTestCase {
     func testDevicePlaceholdersAreRejected() throws {
         XCTAssertTrue(IconAnalysis.isGenericPlaceholder(try image("folder")))
         XCTAssertTrue(IconAnalysis.isGenericPlaceholder(try image("ipa")))
+        // tema scuro: gradiente più marcato; anche senza trasparenza (angoli con lo sfondo)
+        XCTAssertTrue(IconAnalysis.isGenericPlaceholder(try image("ipa-dark")))
+        XCTAssertTrue(IconAnalysis.isGenericPlaceholder(try image("ipa-dark-opaque")))
+    }
+
+    func testStrongVerticalGradientSquareIsRejected() throws {
+        let side = 120
+        let ctx = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let path = CGPath(roundedRect: CGRect(x: 6, y: 6, width: 108, height: 108), cornerWidth: 24, cornerHeight: 24, transform: nil)
+        ctx.addPath(path); ctx.clip()
+        let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                           colors: [CGColor(gray: 0.9, alpha: 1), CGColor(gray: 0.1, alpha: 1)] as CFArray, locations: [0, 1])!
+        ctx.drawLinearGradient(g, start: CGPoint(x: 0, y: 114), end: CGPoint(x: 0, y: 6), options: [])
+        XCTAssertTrue(IconAnalysis.isGenericPlaceholder(ctx.makeImage()))
+    }
+
+    func testGreyPhotoLikeThumbnailIsKept() throws {
+        // quadrato grigio con disegni interni (es. foto in bianco e nero): non è il segnaposto
+        let side = 64
+        let ctx = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        for i in 0..<16 {
+            ctx.setFillColor(CGColor(gray: i % 2 == 0 ? 0.1 : 0.9, alpha: 1))
+            ctx.fill(CGRect(x: i * 4, y: 0, width: 4, height: side))
+        }
+        XCTAssertFalse(IconAnalysis.isGenericPlaceholder(ctx.makeImage()))
     }
 
     func testRealDocumentIconsAreKept() throws {
