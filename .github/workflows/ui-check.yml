@@ -53,9 +53,12 @@ jobs:
           read RUNTIME DEVTYPE < <(xcrun simctl list runtimes -j | python3 -c "
           import json,sys
           rs=[r for r in json.load(sys.stdin)['runtimes'] if r['platform']=='iOS' and r['isAvailable']]
+          # runtime generale (non quelli dedicati a un solo modello) della versione più recente
+          rs.sort(key=lambda r:(tuple(int(x) for x in r['version'].split('.')), len(r['supportedDeviceTypes'])))
           r=rs[-1]; d=[t for t in r['supportedDeviceTypes'] if t['productFamily']=='iPhone']
-          one=[t for t in d if not any(w in t['name'] for w in ('Fold','Flip','Duo'))] or d
-          pro=[t for t in one if ' Pro' in t['name'] and 'Max' not in t['name']] or one
+          bad=('Fold','Flip','Duo','Max','Plus','Air','mini','SE','16e','17e')
+          one=[t for t in d if not any(w in t['name']+t['identifier'] for w in bad)] or d
+          pro=[t for t in one if 'Pro' in t['name']] or one
           print(r['identifier'], pro[-1]['identifier'])")
           echo "Runtime $RUNTIME, dispositivo $DEVTYPE"
           UDID=$(xcrun simctl create izeta "$DEVTYPE" "$RUNTIME")
@@ -87,9 +90,11 @@ jobs:
           sleep 15
           shot shots/4-icone-riserva-scuro.png
           xcrun simctl terminate "$UDID" $BUNDLE
-          xcrun simctl launch "$UDID" $BUNDLE -gridLayout NO -ForceKindIcons
-          sleep 12
-          shot shots/5-elenco-riserva-scuro.png
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl launch "$UDID" $BUNDLE -gridLayout YES -ForceInheritedIcons
+          sleep 15
+          shot shots/5-icone-ereditate.png
+          xcrun simctl ui "$UDID" appearance dark
           xcrun simctl terminate "$UDID" $BUNDLE
           xcrun simctl launch "$UDID" $BUNDLE -StartTab 2
           sleep 10

@@ -1,5 +1,6 @@
 import SwiftUI
 import QuickLookThumbnailing
+import UniformTypeIdentifiers
 
 /// Miniatura del file (Quick Look) con l'icona del tipo come segnaposto.
 struct FileThumbnail: View {
@@ -130,7 +131,7 @@ struct SystemFileIcon: View {
     private static let cache = NSCache<NSString, UIImage>()
 
     /// Immagine bitmap di un'icona che non ne ha una (es. icone vettoriali di sistema).
-    private static func rendered(_ image: UIImage) -> CGImage? {
+    fileprivate static func rendered(_ image: UIImage) -> CGImage? {
         UIGraphicsImageRenderer(size: image.size).image { _ in image.draw(at: .zero) }.cgImage
     }
     private static let thumbFlag = NSCache<NSString, NSNumber>()
@@ -148,8 +149,11 @@ struct SystemFileIcon: View {
         #if DEBUG
         // controllo visivo delle icone di riserva (workflow UI Check)
         let forceKindIcons = ProcessInfo.processInfo.arguments.contains("-ForceKindIcons")
+        // simula il dispositivo che restituisce il segnaposto per l'icona propria del file
+        let forceInherited = ProcessInfo.processInfo.arguments.contains("-ForceInheritedIcons")
         #else
         let forceKindIcons = false
+        let forceInherited = false
         #endif
 
         let scale = UIScreen.main.scale
@@ -157,32 +161,100 @@ struct SystemFileIcon: View {
         var result: (UIImage, Bool)?
         // Anteprima del contenuto. Anche qui iOS può restituire il segnaposto grigio (per esempio
         // l'icona generica delle app per gli .ipa): va scartato, e si passa all'icona del tipo.
-        do {
+        if !forceInherited {
             let req = QLThumbnailGenerator.Request(fileAt: url, size: box, scale: scale, representationTypes: .thumbnail)
             if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: req),
                rep.type == .thumbnail, !IconAnalysis.isGenericPlaceholder(rep.cgImage) {
                 result = (rep.uiImage, true)
             }
         }
-        if result == nil, !forceKindIcons {
+        if result == nil, !forceKindIcons, !forceInherited {
             let req = QLThumbnailGenerator.Request(fileAt: url, size: box, scale: scale, representationTypes: .icon)
             if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: req),
                !IconAnalysis.isGenericPlaceholder(rep.cgImage) {
                 result = (rep.uiImage, false)
             }
         }
-        if result == nil, !forceKindIcons {
+        if result == nil, !forceKindIcons, !forceInherited {
             let icons = UIDocumentInteractionController(url: url).icons
             if let best = icons.max(by: { $0.size.width < $1.size.width }), best.size.width >= 32,
                !IconAnalysis.isGenericPlaceholder(best.cgImage ?? Self.rendered(best)) {
                 result = (best, false)
             }
         }
+        // iOS non ha un'icona propria per questo tipo (o restituisce il segnaposto): si usa l'icona di
+        // sistema del tipo più vicino a cui è conforme, come fa iOS per i tipi senza icona, e alla fine
+        // l'icona di documento generico di iOS.
+        if result == nil, !forceKindIcons, let img = await inheritedStockIcon(for: url, size: size) {
+            result = (img, false)
+        }
         if let result {
             cache.setObject(result.0, forKey: key)
             thumbFlag.setObject(NSNumber(value: result.1), forKey: key)
         }
         return result
+    }
+}
+
+extension SystemFileIcon {
+    private static let probeCache = NSCache<NSString, UIImage>()
+
+    /// Tipi generali in ordine dal più specifico: se un file è conforme a uno di questi, iOS ne
+    /// eredita l'icona. I tipi d'app e i pacchetti sono esclusi (la loro icona è il segnaposto grigio).
+    private static let parents: [UTType] = [
+        .zip, .gzip, .bz2, .archive, .json, .xml, .yaml, .html, .sourceCode, .script,
+        .commaSeparatedText, .plainText, .text, .pdf, .image, .audio, .movie, .font,
+    ]
+
+    /// Icona di sistema ereditata da un tipo più generale, o quella di documento generico.
+    @MainActor
+    static func inheritedStockIcon(for url: URL, size: CGFloat) async -> UIImage? {
+        var candidates: [(String, String)] = []   // (identificatore, estensione di prova)
+        if let own = UTType(filenameExtension: url.pathExtension.lowercased()) {
+            for t in parents where own != t && own.conforms(to: t) {
+                if let ext = t.preferredFilenameExtension { candidates.append((t.identifier, ext)) }
+            }
+        }
+        // documento generico: un'estensione che nessuna app dichiara
+        candidates.append(("generic", "izetadocument"))
+        for (id, ext) in candidates {
+            let key = "\(id)|\(Int(size))" as NSString
+            if let img = probeCache.object(forKey: key) { return img }
+            guard let probe = probeFile(ext) else { continue }
+            if let img = await stockIcon(for: probe, size: size) {
+                probeCache.setObject(img, forKey: key)
+                return img
+            }
+        }
+        return nil
+    }
+
+    /// File vuoto di prova con l'estensione data, nella cache dell'app.
+    private static func probeFile(_ ext: String) -> URL? {
+        let fm = FileManager.default
+        guard let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
+        let dir = caches.appendingPathComponent("IconProbes", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent("documento.\(ext)")
+        if !fm.fileExists(atPath: file.path) { fm.createFile(atPath: file.path, contents: Data()) }
+        return file
+    }
+
+    /// Icona del tipo (mai l'anteprima del contenuto) data da iOS, scartando il segnaposto.
+    @MainActor
+    private static func stockIcon(for url: URL, size: CGFloat) async -> UIImage? {
+        let req = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: size, height: size),
+                                               scale: UIScreen.main.scale, representationTypes: .icon)
+        if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: req),
+           !IconAnalysis.isGenericPlaceholder(rep.cgImage) {
+            return rep.uiImage
+        }
+        let icons = UIDocumentInteractionController(url: url).icons
+        if let best = icons.max(by: { $0.size.width < $1.size.width }), best.size.width >= 32,
+           !IconAnalysis.isGenericPlaceholder(best.cgImage ?? rendered(best)) {
+            return best
+        }
+        return nil
     }
 }
 
