@@ -60,6 +60,7 @@ struct HomeView: View {
             ForEach(urls.prefix(12), id: \.self) { u in
                 Button { open(u) } label: { FileRow(item: FileItem.load(u), favorite: library.isFavorite(u)) }
                     .buttonStyle(.plain)
+                    .buttonStyle(.plain)
             }
         }
     }

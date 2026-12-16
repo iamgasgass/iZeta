@@ -20,6 +20,8 @@ enum DebugSeed {
         try? Data([0x50, 0x4B, 0x05, 0x06] + [UInt8](repeating: 0, count: 18)).write(to: docs.appendingPathComponent("Archivio.zip"))
         try? Data([0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0, 4] + [UInt8](repeating: 0, count: 24)).write(to: docs.appendingPathComponent("Backup.7z"))
         try? Data(repeating: 0, count: 64).write(to: docs.appendingPathComponent("brano.mp3"))
+        try? Data("[Interface]\n".utf8).write(to: docs.appendingPathComponent("Loopback.conf"))
+        try? Data([0x50, 0x4B, 0x05, 0x06] + [UInt8](repeating: 0, count: 18)).write(to: docs.appendingPathComponent("App.ipa"))
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 300))
         let jpg = renderer.jpegData(withCompressionQuality: 0.8) { ctx in
             UIColor.systemTeal.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 400, height: 300))

@@ -69,6 +69,22 @@ jobs:
           xcrun simctl ui "$UDID" appearance dark
           sleep 8
           xcrun simctl io "$UDID" screenshot shots/3-griglia-scura.png
+          xcrun simctl terminate "$UDID" $BUNDLE
+          xcrun simctl launch "$UDID" $BUNDLE -gridLayout YES -ForceKindIcons
+          sleep 15
+          xcrun simctl io "$UDID" screenshot shots/4-icone-riserva-scuro.png
+          xcrun simctl terminate "$UDID" $BUNDLE
+          xcrun simctl launch "$UDID" $BUNDLE -gridLayout NO -ForceKindIcons
+          sleep 12
+          xcrun simctl io "$UDID" screenshot shots/5-elenco-riserva-scuro.png
+          xcrun simctl terminate "$UDID" $BUNDLE
+          xcrun simctl launch "$UDID" $BUNDLE -StartTab 2
+          sleep 10
+          xcrun simctl io "$UDID" screenshot shots/6-strumenti-scuro.png
+          xcrun simctl terminate "$UDID" $BUNDLE
+          xcrun simctl launch "$UDID" $BUNDLE -StartTab 3
+          sleep 10
+          xcrun simctl io "$UDID" screenshot shots/7-impostazioni-scuro.png
 
       - name: Schermate nel log (per chi non può scaricare gli artifact)
         if: always()

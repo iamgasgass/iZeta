@@ -9,18 +9,23 @@ struct ToolsView: View {
             NavigationLink { WiFiTransferView() } label: {
                 toolRow("Trasferimento Wi-Fi", "Carica e scarica file dal computer con il browser.", "wifi")
             }
+            .buttonStyle(.plain)
             NavigationLink { ImagesToPDFView() } label: {
                 toolRow("Foto in PDF", "Unisci immagini in un unico documento PDF.", "doc.richtext")
             }
+            .buttonStyle(.plain)
             NavigationLink { PhotoCompressView() } label: {
                 toolRow("Comprimi foto e video", "Crea un archivio ZIP direttamente dalla libreria Foto.", "photo.stack")
             }
+            .buttonStyle(.plain)
             NavigationLink { TrashView() } label: {
                 toolRow("Cestino", "Recupera gli elementi eliminati negli ultimi 30 giorni.", "trash")
             }
+            .buttonStyle(.plain)
             NavigationLink { FormatsView() } label: {
                 toolRow("Formati supportati", "Tutti i tipi di archivio e documento gestiti.", "list.bullet.rectangle")
             }
+            .buttonStyle(.plain)
         }
         .navigationTitle("Strumenti")
     }
@@ -30,8 +35,11 @@ struct ToolsView: View {
             GlassIconBadge(symbol: symbol)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.system(.body, design: .rounded, weight: .semibold))
+                    .foregroundStyle(.primary)
                 Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .multilineTextAlignment(.leading)
             Spacer()
             GlassChevron()
         }

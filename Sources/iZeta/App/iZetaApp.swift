@@ -51,7 +51,13 @@ struct RootView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
-    @State private var selection = 0
+    @State private var selection: Int = {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-StartTab"), i + 1 < args.count, let n = Int(args[i + 1]) { return n }
+        #endif
+        return 0
+    }()
     @State private var locked = UserDefaults.standard.bool(forKey: "biometricLock")
     @State private var filesPath = NavigationPath()
 
