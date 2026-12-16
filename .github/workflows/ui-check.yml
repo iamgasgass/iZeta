@@ -49,8 +49,14 @@ jobs:
           set -x
           BUNDLE=com.iamgasgass.izeta
           APP=$(find build/Build/Products -name "iZeta.app" -maxdepth 3 | head -1)
-          RUNTIME=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='iOS' and x['isAvailable']]; print(r[-1]['identifier'])")
-          DEVTYPE=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys; d=[x['identifier'] for x in json.load(sys.stdin)['devicetypes'] if 'iPhone' in x['name'] and 'Pro' in x['name'] and 'Max' not in x['name']]; print(d[-1])")
+          # runtime iOS più recente e un iPhone che quel runtime supporta davvero
+          read RUNTIME DEVTYPE < <(xcrun simctl list runtimes -j | python3 -c "
+          import json,sys
+          rs=[r for r in json.load(sys.stdin)['runtimes'] if r['platform']=='iOS' and r['isAvailable']]
+          r=rs[-1]; d=[t for t in r['supportedDeviceTypes'] if t['productFamily']=='iPhone']
+          pro=[t for t in d if ' Pro' in t['name'] and 'Max' not in t['name']] or d
+          print(r['identifier'], pro[-1]['identifier'])")
+          echo "Runtime $RUNTIME, dispositivo $DEVTYPE"
           UDID=$(xcrun simctl create izeta "$DEVTYPE" "$RUNTIME")
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
