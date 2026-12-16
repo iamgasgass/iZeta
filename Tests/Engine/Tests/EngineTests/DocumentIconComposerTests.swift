@@ -1,0 +1,84 @@
+import XCTest
+import CoreGraphics
+import ImageIO
+import UniformTypeIdentifiers
+@testable import Engine
+
+/// Confronto con le icone vere dell'app File (ritagli di uno screenshot di iPhone, iOS 27):
+/// partendo dall'icona ZIP si devono ottenere le icone IPA e APK.
+final class DocumentIconComposerTests: XCTestCase {
+    private func image(_ name: String) throws -> CGImage {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "Fixtures/\(name)", withExtension: "png"))
+        let src = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
+        return try XCTUnwrap(CGImageSourceCreateImageAtIndex(src, 0, nil))
+    }
+
+    private func rgba(_ img: CGImage) -> [UInt8] {
+        var px = [UInt8](repeating: 0, count: img.width * img.height * 4)
+        let ctx = CGContext(data: &px, width: img.width, height: img.height, bitsPerComponent: 8,
+                            bytesPerRow: img.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
+        return px
+    }
+
+    /// differenza media e massima (0…1) dei pixel della pagina, e quota di pixel diversi
+    private func diff(_ a: CGImage, _ b: CGImage) -> (mean: Double, bad: Double) {
+        XCTAssertEqual(a.width, b.width); XCTAssertEqual(a.height, b.height)
+        let pa = rgba(a), pb = rgba(b)
+        var sum = 0.0, n = 0, bad = 0
+        for i in stride(from: 0, to: pa.count, by: 4) where pa[i + 3] > 250 && pb[i + 3] > 250 {
+            let d = (abs(Double(pa[i]) - Double(pb[i])) + abs(Double(pa[i + 1]) - Double(pb[i + 1]))
+                     + abs(Double(pa[i + 2]) - Double(pb[i + 2]))) / 3 / 255
+            sum += d; n += 1
+            if d > 0.08 { bad += 1 }
+        }
+        return (sum / Double(max(n, 1)), Double(bad) / Double(max(n, 1)))
+    }
+
+    private func dump(_ name: String, _ img: CGImage) {
+        let data = NSMutableData()
+        guard let dst = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return }
+        CGImageDestinationAddImage(dst, img, nil); CGImageDestinationFinalize(dst)
+        print("IMG-BEGIN \(name).png\n\((data as Data).base64EncodedString())\nIMG-END")
+    }
+
+    private let candidates: [DocumentIconComposer.FontSpec] = [0.0, 0.1, 0.23, 0.3].flatMap { w in
+        [false, true].map { DocumentIconComposer.FontSpec(weight: w, rounded: $0) }
+    }
+
+    func testZipRelabelledAsIPAMatchesFiles() throws {
+        let zip = try image("files-zip"), target = try image("files-ipa")
+        for f in candidates {
+            let out = try XCTUnwrap(DocumentIconComposer.compose(base: zip, label: "IPA", style: .zipper, labelFont: f))
+            print("IPA etichetta \(f): \(diff(out, target))")
+        }
+        let out = try XCTUnwrap(DocumentIconComposer.compose(base: zip, label: "IPA", style: .zipper))
+        dump("composto-ipa", out)
+        let d = diff(out, target)
+        XCTAssertLessThan(d.mean, 0.012, "\(d)")
+        XCTAssertLessThan(d.bad, 0.02, "\(d)")
+    }
+
+    func testZipRelabelledAsZIPIsUnchanged() throws {
+        let zip = try image("files-zip")
+        let out = try XCTUnwrap(DocumentIconComposer.compose(base: zip, label: "ZIP", style: .zipper))
+        let d = diff(out, zip)
+        print("ZIP su ZIP: \(d)")
+        XCTAssertLessThan(d.mean, 0.012, "\(d)")
+        XCTAssertLessThan(d.bad, 0.02, "\(d)")
+    }
+
+    func testUnknownTypeMatchesFilesAPK() throws {
+        let zip = try image("files-zip"), target = try image("files-apk")
+        for f in candidates {
+            let out = try XCTUnwrap(DocumentIconComposer.compose(base: zip, label: "APK", style: .unknown, questionFont: f))
+            print("APK punto interrogativo \(f): \(diff(out, target))")
+        }
+        let out = try XCTUnwrap(DocumentIconComposer.compose(base: zip, label: "APK", style: .unknown))
+        dump("composto-apk", out)
+        let d = diff(out, target)
+        XCTAssertLessThan(d.mean, 0.015, "\(d)")
+        XCTAssertLessThan(d.bad, 0.03, "\(d)")
+    }
+}
