@@ -21,18 +21,7 @@ enum DebugSeed {
         try? Data([0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0, 4] + [UInt8](repeating: 0, count: 24)).write(to: docs.appendingPathComponent("Backup.7z"))
         try? Data(repeating: 0, count: 64).write(to: docs.appendingPathComponent("brano.mp3"))
         try? Data("[Interface]\n".utf8).write(to: docs.appendingPathComponent("Loopback.conf"))
-        // .ipa senza icona (deve mostrare la pagina IPA) e .ipa con icona (deve mostrare l'icona dell'app)
         try? Data([0x50, 0x4B, 0x05, 0x06] + [UInt8](repeating: 0, count: 18)).write(to: docs.appendingPathComponent("App.ipa"))
-        let iconPNG = UIGraphicsImageRenderer(size: CGSize(width: 120, height: 120)).pngData { ctx in
-            UIColor.systemGreen.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 120, height: 120))
-            ("D" as NSString).draw(at: CGPoint(x: 34, y: 18), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 72),
-                                                                             .foregroundColor: UIColor.white])
-        }
-        if let w = try? ZipWriter(url: docs.appendingPathComponent("Aa Demo.ipa")) {
-            try? w.addData(Data("<?xml version=\"1.0\"?><plist version=\"1.0\"><dict/></plist>".utf8), name: "Payload/Demo.app/Info.plist")
-            try? w.addData(iconPNG, name: "Payload/Demo.app/AppIcon60x60@2x.png")
-            try? w.finish(comment: "")
-        }
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 300))
         let jpg = renderer.jpegData(withCompressionQuality: 0.8) { ctx in
             UIColor.systemTeal.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 400, height: 300))

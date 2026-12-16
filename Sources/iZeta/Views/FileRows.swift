@@ -155,16 +155,9 @@ struct SystemFileIcon: View {
         let scale = UIScreen.main.scale
         let box = CGSize(width: size, height: size)
         var result: (UIImage, Bool)?
-        // Pacchetti di app: icona vera dell'app letta dal pacchetto (come fa l'app File).
-        if ["ipa"].contains(url.pathExtension.lowercased()) {
-            let u = url
-            if let icon = await Task.detached(priority: .utility, operation: { AppPackageIcon.icon(for: u) }).value {
-                result = (icon, false)
-            }
-        }
         // Anteprima del contenuto. Anche qui iOS può restituire il segnaposto grigio (per esempio
-        // l'icona generica delle app negli .ipa senza icona leggibile): va scartato.
-        if result == nil {
+        // l'icona generica delle app per gli .ipa): va scartato, e si passa all'icona del tipo.
+        do {
             let req = QLThumbnailGenerator.Request(fileAt: url, size: box, scale: scale, representationTypes: .thumbnail)
             if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: req),
                rep.type == .thumbnail, !IconAnalysis.isGenericPlaceholder(rep.cgImage) {
@@ -193,8 +186,8 @@ struct SystemFileIcon: View {
     }
 }
 
-/// Icona disegnata da iZeta per il tipo di file: cartella blu oppure pagina con il simbolo del tipo
-/// e l'estensione. Usata quando iOS non fornisce un'icona propria.
+/// Icona di iZeta per il tipo: la cartella dell'icona dell'app in azzurro, oppure una pagina con il
+/// simbolo del tipo e l'estensione quando iOS non fornisce un'icona propria.
 struct KindIcon: View {
     let url: URL
     let kind: FileKind
@@ -202,15 +195,11 @@ struct KindIcon: View {
 
     var body: some View {
         if kind == .folder {
-            Image(systemName: "folder.fill")
+            // la cartella dell'icona di iZeta, nei colori delle cartelle di iOS
+            Image("FolderIcon")
                 .resizable()
+                .interpolation(.high)
                 .scaledToFit()
-                .foregroundStyle(LinearGradient(colors: [Color(red: 0.47, green: 0.78, blue: 0.98),
-                                                         Color(red: 0.25, green: 0.62, blue: 0.93)],
-                                                startPoint: .top, endPoint: .bottom))
-                .shadow(color: .black.opacity(0.12), radius: size * 0.015, y: size * 0.01)
-                .padding(.horizontal, size * 0.04)
-                .padding(.bottom, size * 0.08)
         } else {
             page
         }
