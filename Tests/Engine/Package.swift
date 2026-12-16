@@ -15,6 +15,7 @@ let package = Package(
         .target(name: "Engine",
                 dependencies: ["SWCompression", "UnrarKit", .product(name: "PLzmaSDK", package: "PLzmaSDK")],
                 path: "Sources/Engine"),
-        .testTarget(name: "EngineTests", dependencies: ["Engine"], path: "Tests/EngineTests"),
+        .testTarget(name: "EngineTests", dependencies: ["Engine"], path: "Tests/EngineTests",
+                    resources: [.copy("Fixtures")]),
     ]
 )

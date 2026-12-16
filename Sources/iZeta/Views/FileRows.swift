@@ -129,6 +129,11 @@ struct SystemFileIcon: View {
     }
 
     private static let cache = NSCache<NSString, UIImage>()
+
+    /// Immagine bitmap di un'icona che non ne ha una (es. icone vettoriali di sistema).
+    private static func rendered(_ image: UIImage) -> CGImage? {
+        UIGraphicsImageRenderer(size: image.size).image { _ in image.draw(at: .zero) }.cgImage
+    }
     private static let thumbFlag = NSCache<NSString, NSNumber>()
 
     /// Icona o anteprima fornita da iOS; nil se iOS ha solo il segnaposto generico.
@@ -158,14 +163,14 @@ struct SystemFileIcon: View {
         if result == nil, !forceKindIcons {
             let req = QLThumbnailGenerator.Request(fileAt: url, size: box, scale: scale, representationTypes: .icon)
             if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: req),
-               !IconAnalysis.isGenericPlaceholder(rep.uiImage) {
+               !IconAnalysis.isGenericPlaceholder(rep.cgImage) {
                 result = (rep.uiImage, false)
             }
         }
         if result == nil, !isFolder, !forceKindIcons {
             let icons = UIDocumentInteractionController(url: url).icons
             if let best = icons.max(by: { $0.size.width < $1.size.width }), best.size.width >= 32,
-               !IconAnalysis.isGenericPlaceholder(best) {
+               !IconAnalysis.isGenericPlaceholder(best.cgImage ?? Self.rendered(best)) {
                 result = (best, false)
             }
         }
@@ -174,40 +179,6 @@ struct SystemFileIcon: View {
             thumbFlag.setObject(NSNumber(value: result.1), forKey: key)
         }
         return result
-    }
-}
-
-/// Riconosce il segnaposto che iOS restituisce quando non ha un'icona per il tipo: un quadrato
-/// arrotondato pieno e privo di colore. Le icone vere dei documenti hanno la forma di una pagina
-/// (bordi trasparenti ai lati); quella delle cartelle è colorata.
-enum IconAnalysis {
-    static func isGenericPlaceholder(_ image: UIImage) -> Bool {
-        guard let cg = image.cgImage else { return false }
-        let n = 24
-        var px = [UInt8](repeating: 0, count: n * n * 4)
-        guard let ctx = CGContext(data: &px, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
-                                  space: CGColorSpaceCreateDeviceRGB(),
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: n, height: n))
-        var opaque = 0
-        var saturation = 0.0
-        var lumas: [Double] = []
-        for i in stride(from: 0, to: px.count, by: 4) {
-            let a = Double(px[i + 3]) / 255
-            guard a > 0.5 else { continue }
-            opaque += 1
-            let r = Double(px[i]) / 255 / a, g = Double(px[i + 1]) / 255 / a, b = Double(px[i + 2]) / 255 / a
-            let mx = max(r, g, b), mn = min(r, g, b)
-            saturation += mx > 0 ? (mx - mn) / mx : 0
-            lumas.append(0.299 * r + 0.587 * g + 0.114 * b)
-        }
-        guard opaque > 0 else { return true }
-        let coverage = Double(opaque) / Double(n * n)
-        let meanSat = saturation / Double(opaque)
-        let meanL = lumas.reduce(0, +) / Double(lumas.count)
-        let spread = sqrt(lumas.reduce(0) { $0 + ($1 - meanL) * ($1 - meanL) } / Double(lumas.count))
-        // pieno (non a forma di pagina), senza colore e senza disegni interni (solo un gradiente)
-        return coverage > 0.78 && meanSat < 0.10 && spread < 0.16
     }
 }
 
