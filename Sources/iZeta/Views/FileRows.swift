@@ -86,9 +86,8 @@ struct FileRow: View {
 
 /// Icona del file. Ordine di preferenza:
 /// 1. anteprima reale del contenuto (immagini, PDF, video…) fornita da iOS;
-/// 2. icona di sistema del tipo di file o della cartella, se iOS ne fornisce una vera;
-/// 3. icona disegnata da iZeta (`KindIcon`) quando iOS restituisce solo il segnaposto generico
-///    (succede sui dispositivi reali per cartelle e tipi che il sistema non conosce).
+/// 2. icona di sistema del tipo di file, se iOS ne fornisce una vera (non il segnaposto generico);
+/// 3. icona disegnata da iZeta (`KindIcon`): sempre per le cartelle, e per i tipi che iOS non conosce.
 struct SystemFileIcon: View {
     let url: URL
     let kind: FileKind
@@ -139,6 +138,9 @@ struct SystemFileIcon: View {
     /// Icona o anteprima fornita da iOS; nil se iOS ha solo il segnaposto generico.
     @MainActor
     static func systemIcon(for url: URL, isFolder: Bool, size: CGFloat) async -> (UIImage, Bool)? {
+        // Cartelle: sui dispositivi reali iOS restituisce risultati incoerenti (segnaposto grigio se
+        // vuota, icona da documento se contiene sottocartelle). Si usa sempre l'icona di iZeta.
+        if isFolder { return nil }
         let mtime = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?
             .timeIntervalSinceReferenceDate ?? 0
         let key = "\(url.path)|\(Int(size))|\(mtime)" as NSString
