@@ -155,10 +155,19 @@ struct SystemFileIcon: View {
         let scale = UIScreen.main.scale
         let box = CGSize(width: size, height: size)
         var result: (UIImage, Bool)?
-        if !isFolder {
+        // Pacchetti di app: icona vera dell'app letta dal pacchetto (come fa l'app File).
+        if ["ipa"].contains(url.pathExtension.lowercased()) {
+            let u = url
+            if let icon = await Task.detached(priority: .utility, operation: { AppPackageIcon.icon(for: u) }).value {
+                result = (icon, false)
+            }
+        }
+        // Anteprima del contenuto. Anche qui iOS può restituire il segnaposto grigio (per esempio
+        // l'icona generica delle app negli .ipa senza icona leggibile): va scartato.
+        if result == nil {
             let req = QLThumbnailGenerator.Request(fileAt: url, size: box, scale: scale, representationTypes: .thumbnail)
             if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: req),
-               rep.type == .thumbnail {
+               rep.type == .thumbnail, !IconAnalysis.isGenericPlaceholder(rep.cgImage) {
                 result = (rep.uiImage, true)
             }
         }
@@ -169,7 +178,7 @@ struct SystemFileIcon: View {
                 result = (rep.uiImage, false)
             }
         }
-        if result == nil, !isFolder, !forceKindIcons {
+        if result == nil, !forceKindIcons {
             let icons = UIDocumentInteractionController(url: url).icons
             if let best = icons.max(by: { $0.size.width < $1.size.width }), best.size.width >= 32,
                !IconAnalysis.isGenericPlaceholder(best.cgImage ?? Self.rendered(best)) {
