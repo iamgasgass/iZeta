@@ -37,6 +37,20 @@ final class DocumentIconComposerTests: XCTestCase {
     }
 
     /// salva l'immagine in /tmp/izeta-icons (il workflow la stampa nel log dopo i test)
+    /// differenza media nella fascia della scritta (dal 78% al 97% dell'altezza)
+    private func labelDiff(_ a: CGImage, _ b: CGImage) -> Double {
+        let pa = rgba(a), pb = rgba(b), w = a.width, h = a.height
+        var sum = 0.0, n = 0
+        for y in Int(Double(h) * 0.78)..<Int(Double(h) * 0.97) {
+            for x in Int(Double(w) * 0.08)..<Int(Double(w) * 0.92) {
+                let i = (y * w + x) * 4
+                guard pa[i + 3] > 250, pb[i + 3] > 250 else { continue }
+                sum += abs(Double(pa[i]) - Double(pb[i])) / 255; n += 1
+            }
+        }
+        return sum / Double(max(n, 1))
+    }
+
     private func dump(_ name: String, _ img: CGImage) {
         let dir = URL(fileURLWithPath: "/tmp/izeta-icons", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -57,6 +71,8 @@ final class DocumentIconComposerTests: XCTestCase {
         }
         let out = try XCTUnwrap(DocumentIconComposer.compose(base: zip, label: "IPA", style: .zipper))
         dump("composto-ipa", out)
+        XCTAssertLessThan(labelDiff(out, target), 0.01, "scritta IPA")
+        XCTAssertGreaterThan(labelDiff(try image("files-zip"), target), 0.02, "ZIP e IPA devono differire")
         let d = diff(out, target)
         XCTAssertLessThan(d.mean, 0.012, "\(d)")
         XCTAssertLessThan(d.bad, 0.02, "\(d)")
@@ -79,6 +95,7 @@ final class DocumentIconComposerTests: XCTestCase {
         }
         let out = try XCTUnwrap(DocumentIconComposer.compose(base: zip, label: "APK", style: .unknown))
         dump("composto-apk", out)
+        XCTAssertLessThan(labelDiff(out, target), 0.01, "scritta APK")
         let d = diff(out, target)
         XCTAssertLessThan(d.mean, 0.015, "\(d)")
         XCTAssertLessThan(d.bad, 0.03, "\(d)")

@@ -74,15 +74,33 @@ enum DocumentIconComposer {
                 }
                 return c >= 0 ? (a, b, c, d) : nil
             }
+            /// Cancella il riquadro ricostruendo la pagina: la pagina di iOS ha un gradiente in diagonale
+            /// (più scura verso la piega), quindi ogni pixel prende il colore della colonna di sinistra
+            /// alla sua riga più la variazione della riga sotto il riquadro alla sua colonna.
             func erase(_ box: (Int, Int, Int, Int), pad: Int) {
-                for y in max(y0, box.1 - pad)...min(y1, box.3 + pad) {
-                    let c = pageColor(y)
-                    for x in max(x0, box.0 - pad)...min(x1, box.2 + pad) {
+                let bx0 = max(x0 + 1, box.0 - pad), bx1 = min(x1 - 1, box.2 + pad)
+                let by0 = max(y0, box.1 - pad), by1 = min(y1 - 1, box.3 + pad)
+                guard bx1 >= bx0, by1 >= by0 else { return }
+                let lx = max(x0 + 1, bx0 - 2), ly = min(y1 - 1, by1 + 2)
+                func avg(_ pts: [(Int, Int)]) -> (Double, Double, Double) {
+                    var s = (0.0, 0.0, 0.0)
+                    for (x, y) in pts { let c = color(x, y); s = (s.0 + c.0, s.1 + c.1, s.2 + c.2) }
+                    let n = Double(pts.count)
+                    return (s.0 / n, s.1 / n, s.2 / n)
+                }
+                let left = (by0...by1).map { y in avg([(lx, y), (max(x0 + 1, lx - 1), y)]) }
+                let below = (bx0...bx1).map { x in avg([(x, ly), (x, min(y1 - 1, ly + 1))]) }
+                let corner = avg([(lx, ly), (max(x0 + 1, lx - 1), ly)])
+                for y in by0...by1 {
+                    let l = left[y - by0]
+                    for x in bx0...bx1 {
+                        let b = below[x - bx0]
+                        let c = (l.0 + b.0 - corner.0, l.1 + b.1 - corner.1, l.2 + b.2 - corner.2)
                         let i = (y * W + x) * 4
                         let a = Double(p[i + 3])
-                        p[i] = UInt8(min(255, (c.0 * a).rounded()))
-                        p[i + 1] = UInt8(min(255, (c.1 * a).rounded()))
-                        p[i + 2] = UInt8(min(255, (c.2 * a).rounded()))
+                        p[i] = UInt8(max(0, min(255, (c.0 * a).rounded())))
+                        p[i + 1] = UInt8(max(0, min(255, (c.1 * a).rounded())))
+                        p[i + 2] = UInt8(max(0, min(255, (c.2 * a).rounded())))
                     }
                 }
             }
@@ -107,7 +125,7 @@ enum DocumentIconComposer {
 
             if style == .unknown {
                 // via la cerniera (resta la piega in alto a destra)
-                if let zb = darkBox(0.22, 0.615, 0.0, 0.58, 0.08) { erase(zb, pad: pad) }
+                if let zb = darkBox(0.22, 0.59, 0.0, 0.58, 0.08) { erase(zb, pad: pad) }
                 let top = Double(y0) + 0.347 * ph, height = 0.315 * ph
                 drawGlyphs("?", spec: questionFont, color: inkColor, in: ctx,
                            centerX: Double(x0) + pw / 2, bottom: cgY(top + height), height: height, maxWidth: pw)
@@ -133,6 +151,10 @@ enum DocumentIconComposer {
             ]
             return CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
         }
+        // la posizione del testo non fa parte dello stato grafico: dopo un disegno resta avanzata e
+        // sposterebbe le misure seguenti
+        ctx.textMatrix = .identity
+        ctx.textPosition = .zero
         // dimensione tale che il riquadro dei glifi sia alto quanto richiesto
         var size = CGFloat(height) * 1.4
         for _ in 0..<4 {
@@ -153,6 +175,7 @@ enum DocumentIconComposer {
         ctx.textPosition = CGPoint(x: CGFloat(centerX) - b.width / 2 - b.minX, y: bottom - b.minY)
         CTLineDraw(l, ctx)
         ctx.restoreGState()
+        ctx.textPosition = .zero
     }
 
     static func font(size: CGFloat, spec: FontSpec) -> CTFont {
