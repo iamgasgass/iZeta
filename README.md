@@ -200,6 +200,7 @@ iZeta/
 ├── Packages/PLzmaSDK/          PLzmaSDK 1.6.2 incluso, con correzione per le password Unicode
 ├── Tests/Engine/               test del motore archivi e delle icone (Swift Package)
 ├── docs/                       icona e schermate del README
+├── tools/icon/                 script che generano l'icona e la cartella (Pillow)
 └── .github/workflows/          build, test del motore, controllo dell'interfaccia
 ```
 
