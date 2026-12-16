@@ -51,6 +51,22 @@ final class DocumentIconComposerTests: XCTestCase {
         return sum / Double(max(n, 1))
     }
 
+    /// IoU dei pixel scuri (lettere) nella fascia della scritta
+    private func labelOverlap(_ a: CGImage, _ b: CGImage) -> Double {
+        let pa = rgba(a), pb = rgba(b), w = a.width, h = a.height
+        var inter = 0, union = 0
+        for y in Int(Double(h) * 0.78)..<Int(Double(h) * 0.97) {
+            for x in Int(Double(w) * 0.08)..<Int(Double(w) * 0.92) {
+                let i = (y * w + x) * 4
+                guard pa[i + 3] > 250, pb[i + 3] > 250 else { continue }
+                let da = Int(pa[i]) < 225, db = Int(pb[i]) < 225
+                if da && db { inter += 1 }
+                if da || db { union += 1 }
+            }
+        }
+        return union > 0 ? Double(inter) / Double(union) : 0
+    }
+
     private func dump(_ name: String, _ img: CGImage) {
         let dir = URL(fileURLWithPath: "/tmp/izeta-icons", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -59,7 +75,7 @@ final class DocumentIconComposerTests: XCTestCase {
         CGImageDestinationAddImage(dst, img, nil); CGImageDestinationFinalize(dst)
     }
 
-    private let candidates: [DocumentIconComposer.FontSpec] = [0.0, 0.1, 0.23, 0.3].flatMap { w in
+    private let candidates: [DocumentIconComposer.FontSpec] = [-0.4, -0.3, -0.2, -0.1, 0.0, 0.1].flatMap { w in
         [false, true].map { DocumentIconComposer.FontSpec(weight: w, rounded: $0) }
     }
 
@@ -67,15 +83,17 @@ final class DocumentIconComposerTests: XCTestCase {
         let zip = try image("files-zip"), target = try image("files-ipa")
         for f in candidates {
             let out = try XCTUnwrap(DocumentIconComposer.compose(base: zip, label: "IPA", style: .zipper, labelFont: f))
-            print("IPA etichetta \(f): \(diff(out, target))")
+            print("IPA etichetta \(f): \(diff(out, target)) IoU \(labelOverlap(out, target))")
         }
         let out = try XCTUnwrap(DocumentIconComposer.compose(base: zip, label: "IPA", style: .zipper))
         dump("composto-ipa", out)
-        // la scritta composta deve essere molto più vicina a "IPA" di quanto lo sia "ZIP"
-        let composed = labelDiff(out, target), original = labelDiff(try image("files-zip"), target)
-        print("scritta: composta \(composed), ZIP originale \(original)")
-        XCTAssertLessThan(composed, 0.01, "scritta IPA")
-        XCTAssertLessThan(composed, original * 0.5, "la scritta deve essere cambiata in IPA")
+        // lettere: sovrapposizione (IoU) dei pixel scuri della scritta con quelli di "IPA" vero;
+        // con "IPA" composto deve essere alta, con "ZIP" originale bassa
+        let composed = labelOverlap(out, target), original = labelOverlap(try image("files-zip"), target)
+        print("scritta IoU: composta \(composed), ZIP originale \(original)")
+        XCTAssertLessThan(labelDiff(out, target), 0.01, "scritta IPA")
+        XCTAssertGreaterThan(composed, 0.55, "lettere IPA")
+        XCTAssertGreaterThan(composed, original + 0.2, "la scritta deve essere cambiata in IPA")
         let d = diff(out, target)
         XCTAssertLessThan(d.mean, 0.012, "\(d)")
         XCTAssertLessThan(d.bad, 0.02, "\(d)")
@@ -95,6 +113,8 @@ final class DocumentIconComposerTests: XCTestCase {
         for f in candidates {
             let out = try XCTUnwrap(DocumentIconComposer.compose(base: zip, label: "APK", style: .unknown, questionFont: f))
             print("APK punto interrogativo \(f): \(diff(out, target))")
+            let lab = try XCTUnwrap(DocumentIconComposer.compose(base: zip, label: "APK", style: .unknown, labelFont: f))
+            print("APK etichetta \(f): IoU \(labelOverlap(lab, target))")
         }
         let out = try XCTUnwrap(DocumentIconComposer.compose(base: zip, label: "APK", style: .unknown))
         dump("composto-apk", out)
