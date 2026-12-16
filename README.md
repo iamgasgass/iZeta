@@ -1,84 +1,224 @@
+<div align="center">
+
+<img src="docs/icon.png" width="128" height="128" alt="Icona di iZeta">
+
 # iZeta
 
-App iOS (SwiftUI, iOS 17+) per **aprire, creare ed esplorare archivi** e gestire i file sul dispositivo,
-con interfaccia **Liquid Glass** nativa (`glassEffect` su iOS 26, materiale come ripiego su iOS 17–25),
-lo stesso sistema di GetMoreRam (`Views/GlassUI.swift`). Aspetto Sistema / Chiaro / Scuro.
+**Gestore di archivi e file per iPhone e iPad, con interfaccia Liquid Glass nativa.**
 
-Bundle ID: `com.iamgasgass.izeta`.
+Apri, estrai e crea ZIP, RAR, 7Z, TAR e molti altri formati, anche protetti da password,
+e gestisci i tuoi file come nell'app File di iOS.
+
+[![Platform](https://img.shields.io/badge/platform-iOS%20%7C%20iPadOS-6654E8?logo=apple&logoColor=white)](#requisiti)
+[![iOS](https://img.shields.io/badge/iOS-17.0%2B-6654E8?logo=apple&logoColor=white)](#requisiti)
+[![Swift](https://img.shields.io/badge/Swift-5-F05138?logo=swift&logoColor=white)](https://www.swift.org)
+[![SwiftUI](https://img.shields.io/badge/UI-SwiftUI-0A84FF?logo=swift&logoColor=white)](https://developer.apple.com/xcode/swiftui/)
+[![Liquid Glass](https://img.shields.io/badge/design-Liquid%20Glass-8C7CFF)](#interfaccia)
+[![Xcode](https://img.shields.io/badge/Xcode-27.2-147EFB?logo=xcode&logoColor=white)](#build)
+[![XcodeGen](https://img.shields.io/badge/project-XcodeGen-555555)](https://github.com/yonaskolb/XcodeGen)
+
+[![Build iOS App](https://github.com/iamgasgass/iZeta/actions/workflows/build.yml/badge.svg)](https://github.com/iamgasgass/iZeta/actions/workflows/build.yml)
+[![Engine Tests](https://github.com/iamgasgass/iZeta/actions/workflows/engine-tests.yml/badge.svg)](https://github.com/iamgasgass/iZeta/actions/workflows/engine-tests.yml)
+[![UI Check](https://github.com/iamgasgass/iZeta/actions/workflows/ui-check.yml/badge.svg)](https://github.com/iamgasgass/iZeta/actions/workflows/ui-check.yml)
+
+</div>
+
+---
+
+## Indice
+
+- [Schermate](#schermate)
+- [Funzioni](#funzioni)
+- [Formati supportati](#formati-supportati)
+- [Interfaccia](#interfaccia)
+- [Requisiti](#requisiti)
+- [Installazione](#installazione)
+- [Build](#build)
+- [Test](#test)
+- [Struttura del progetto](#struttura-del-progetto)
+- [Privacy e permessi](#privacy-e-permessi)
+- [Dipendenze e licenze](#dipendenze-e-licenze)
+
+## Schermate
+
+<div align="center">
+<img src="docs/screenshots/strumenti.jpg" width="260" alt="Strumenti">
+&nbsp;&nbsp;
+<img src="docs/screenshots/impostazioni.jpg" width="260" alt="Impostazioni">
+</div>
+
+<p align="center"><sub>Simulatore iOS 27.2, tema scuro.</sub></p>
 
 ## Funzioni
 
-**Archivi: apertura ed estrazione**
-- ZIP e derivati (IPA, APK, JAR, EPUB, CBZ, XPI, Office/iWork…): Deflate, Store, BZip2, LZMA; Zip64;
-  password **AES-128/192/256** (WinZip AE-1/AE-2) e **ZipCrypto**; nomi in UTF-8 o in altre codifiche
-  (CP437, Shift-JIS, GBK, Big5, Cirillico…, scelta manuale); commenti; archivi autoestraenti.
-- **RAR** 1.5–5 (anche multivolume, con password e con elenco file cifrato) tramite UnrarKit.
-- **7Z** (LZMA, LZMA2, PPMd, BZip2, Deflate, filtri BCJ/BCJ2/ARM64/Delta, archivi solidi), anche **cifrati AES-256** e con **elenco dei file cifrato**, tramite PLzmaSDK (LZMA SDK) con SWCompression come riserva per BZip2/Deflate.
-- **Creazione 7Z** (LZMA2, livello veloce/normale/massimo) con password AES-256 e, a scelta, nomi dei file cifrati.
-- **TAR** (ustar, GNU, PAX) e flussi **GZ/TGZ, BZ2, XZ, LZMA, LZ4, Z, Zlib, Brotli, LZFSE**
-  (riconoscimento automatico di TAR/CPIO all'interno).
-- **ISO 9660** con Joliet e Rock Ridge, **CPIO**, **AR/DEB/IPK**, **Apple Archive**.
-- Esplorazione a cartelle senza estrarre, anteprima dei singoli file, archivi annidati,
-  estrazione completa o della selezione, verifica dell'integrità (CRC/HMAC), protezione "zip slip".
+### Archivi
+- **Apertura senza estrarre**: si naviga nell'archivio a cartelle, con anteprima dei singoli file e apertura degli archivi annidati.
+- **Estrazione** completa o solo degli elementi selezionati, in una nuova cartella o in quella corrente.
+- **Password**: ZIP con **AES-128/192/256** (WinZip AE-1/AE-2) e **ZipCrypto**, RAR (anche con elenco dei file cifrato), 7Z **AES-256** (anche con elenco dei file cifrato).
+- **Creazione** di ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.LZ4 e Apple Archive, con password AES-256 per ZIP e 7Z.
+- **Verifica dell'integrità** (CRC e HMAC) e protezione da **zip slip**: nessun file può finire fuori dalla cartella di destinazione.
+- **Nomi dei file** in UTF-8 o in altre codifiche (CP437, Shift-JIS, GBK, Big5, cirillico…), anche a scelta manuale.
+- File di sistema esclusi in automatico durante la compressione (`.DS_Store`, `__MACOSX`…).
 
-**Archivi: creazione**
-- ZIP (Deflate o Store, password AES-256 o ZipCrypto, commento), TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.LZ4,
-  Apple Archive; GZ/BZ2/XZ/LZ4/LZFSE per file singoli. Esclusione automatica di `.DS_Store`, `__MACOSX`…
+### Gestione file
+- Vista a **griglia** o a **elenco** come nell'app File, ordinamento, ricerca anche nelle sottocartelle e selezione multipla.
+- Rinomina, duplica, sposta, copia/taglia/incolla, **preferiti**, **recenti** e **Cestino** con recupero per 30 giorni.
+- **Informazioni** sul file, con impronte MD5, SHA-1 e SHA-256.
+- **Importazione** dall'app File (iCloud Drive, Google Drive, Dropbox, OneDrive, chiavette USB…), da Foto nei formati originali e dagli appunti, oltre a trascinamento e "Apri con iZeta".
+- **Esportazione** verso File e condivisione.
+- I documenti di iZeta compaiono anche nell'app File, in *Sul mio iPhone › iZeta*.
 
-**Gestione file**
-- Cartelle, griglia/elenco, ordinamento, ricerca anche nelle sottocartelle, selezione multipla,
-  rinomina, duplica, sposta, copia/taglia/incolla, preferiti, recenti, Cestino (30 giorni),
-  informazioni con impronte MD5/SHA-1/SHA-256.
-- Importazione da app File (iCloud Drive, Google Drive, Dropbox, OneDrive, USB…), da Foto (formati originali),
-  da appunti, trascinamento, "Apri con iZeta"; esportazione verso File e condivisione.
-- I file sono visibili anche nell'app File ("Sul mio iPhone › iZeta").
+### Visualizzatori
+- **Quick Look** per PDF (con annotazioni), Office, iWork, immagini in galleria, video, audio, modelli 3D/AR e font.
+- **Editor** di testo e codice; **JSON** e **plist** formattati (anche `.mobileprovision`), **Markdown**, tabelle **CSV/TSV**.
+- **Vista esadecimale** per qualsiasi file.
 
-**Visualizzatori**
-- Quick Look per PDF (con annotazioni), Office, iWork, immagini (galleria), video, audio, 3D/AR, font.
-- Editor di testo e codice, JSON/plist formattati (anche `.mobileprovision`), Markdown, tabelle CSV/TSV,
-  vista esadecimale per qualsiasi file.
+### Strumenti
+- **Trasferimento Wi-Fi**: caricamento e download dal browser del computer, con trascinamento; le cartelle si scaricano come ZIP.
+- **Scanner di documenti** in PDF e unione di **foto in PDF**.
+- **Compressione di foto e video** dalla libreria Foto in un archivio ZIP.
+- **Blocco** con Face ID, Touch ID o codice; password degli archivi salvate nel **portachiavi** (facoltativo).
 
-**Strumenti**
-- Trasferimento **Wi-Fi** dal browser del computer (caricamento con trascinamento, download, cartelle come ZIP).
-- Scanner di documenti in PDF, foto in PDF, foto e video in ZIP.
-- Blocco con Face ID / Touch ID / codice, password degli archivi nel portachiavi (facoltativo).
+## Formati supportati
 
-## Build (GitHub Actions)
+| Formato | Estensioni | Apri ed estrai | Crea | Password |
+|---|---|:---:|:---:|:---:|
+| ZIP e derivati | `.zip` `.ipa` `.apk` `.jar` `.epub` `.cbz` `.xpi`, documenti Office e iWork | ✅ | ✅ | AES-128/192/256, ZipCrypto |
+| RAR 1.5–5 | `.rar`, anche multivolume | ✅ | — | ✅ |
+| 7-Zip | `.7z` | ✅ | ✅ | AES-256, anche nomi cifrati |
+| TAR | `.tar` (ustar, GNU, PAX) | ✅ | ✅ | — |
+| GZip | `.gz` `.tgz` | ✅ | ✅ | — |
+| BZip2 | `.bz2` `.tbz` `.tbz2` | ✅ | ✅ | — |
+| XZ | `.xz` `.txz` | ✅ | ✅ | — |
+| LZ4 | `.lz4` | ✅ | ✅ | — |
+| LZFSE | `.lzfse` | ✅ | ✅ (file singoli) | — |
+| LZMA, Zlib, Brotli, Unix compress | `.lzma` `.zz` `.br` `.Z` | ✅ | — | — |
+| Apple Archive | `.aar` `.yaa` | ✅ | ✅ | — |
+| ISO 9660 (Joliet, Rock Ridge) | `.iso` | ✅ | — | — |
+| CPIO | `.cpio` | ✅ | — | — |
+| AR, DEB, IPK | `.a` `.ar` `.deb` `.udeb` `.ipk` | ✅ | — | — |
 
-Il workflow `.github/workflows/build.yml` gira sul runner `xcode-27` (macOS 27, Xcode 27.0–27.2) e seleziona l'**Xcode più recente** installato sul runner
-(stabile per impostazione predefinita; "beta" dall'avvio manuale per includere beta e RC), genera il progetto con XcodeGen, risolve i pacchetti
-Swift e produce l'**IPA non firmato** (artifact `iZeta-unsigned-ipa`), installabile con AltStore, SideStore,
-Sideloadly o TrollStore. IPA firmato e Release opzionali con i secrets `BUILD_CERTIFICATE_BASE64`,
-`P12_PASSWORD`, `BUILD_PROVISION_PROFILE_BASE64` e un tag `v*`.
+**Dettagli dei metodi di compressione:**
+- **ZIP:** Deflate, Store, BZip2 e LZMA, con Zip64, commenti e archivi autoestraenti.
+- **7Z:** LZMA, LZMA2, PPMd, BZip2 e Deflate, con filtri BCJ, BCJ2, ARM64 e Delta e archivi solidi.
+- **Flussi compressi:** si riconosce in automatico l'eventuale TAR o CPIO contenuto.
 
-In locale su un Mac:
+> La licenza UnRAR consente di estrarre gli archivi RAR, non di crearli.
+
+## Interfaccia
+
+- **Liquid Glass nativo** con `glassEffect` su iOS 26 e successivi; su iOS 17–25 un materiale traslucido equivalente fa da ripiego. Il sistema di componenti è in `Views/GlassUI.swift`.
+- **Tema** Sistema, Chiaro o Scuro, con colore d'accento viola preso dalla cartella dell'icona.
+- **Icone dei file** come nell'app File:
+  - anteprime vere del contenuto;
+  - icone di sistema di iOS per ogni tipo;
+  - per i tipi senza icona propria, la pagina ZIP di iOS con l'estensione (per esempio IPA) o con il punto interrogativo;
+  - cartelle nell'azzurro di iOS, con la forma della cartella dell'icona.
+- Interfaccia **in italiano**, per **iPhone e iPad**, in verticale e orizzontale.
+
+## Requisiti
+
+| | |
+|---|---|
+| Dispositivi | iPhone e iPad |
+| Sistema | iOS / iPadOS **17.0** o successivo (Liquid Glass completo da iOS 26) |
+| Per compilare | macOS con **Xcode 27.2** e [XcodeGen](https://github.com/yonaskolb/XcodeGen) |
+| Bundle ID | `com.iamgasgass.izeta` |
+| Versione | 1.0.0 |
+
+## Installazione
+
+1. Apri l'ultima esecuzione riuscita del workflow [**Build iOS App**](https://github.com/iamgasgass/iZeta/actions/workflows/build.yml).
+2. Scarica l'artifact **`iZeta-unsigned-ipa`**.
+3. Installa l'IPA con **AltStore**, **SideStore**, **Sideloadly** o **TrollStore**.
+
+## Build
+
+### Con GitHub Actions
+
+Il workflow [`build.yml`](.github/workflows/build.yml) gira sul runner `xcode-27`. Ecco cosa fa:
+
+1. Seleziona l'Xcode più recente installato: la stabile in automatico, oppure anche beta e RC se scegli `beta` all'avvio manuale.
+2. Genera il progetto con XcodeGen e risolve i pacchetti Swift.
+3. Produce l'**IPA non firmato**.
+
+Si avvia a ogni push su `main`, a ogni pull request, a ogni tag `v*` e manualmente; all'avvio manuale puoi scegliere la configurazione `Release` o `Debug`.
+
+L'IPA firmato e la Release sono facoltativi. Servono questi secrets del repository e un tag `v*`:
+
+| Secret | Contenuto |
+|---|---|
+| `BUILD_CERTIFICATE_BASE64` | certificato `.p12` in Base64 |
+| `P12_PASSWORD` | password del certificato |
+| `BUILD_PROVISION_PROFILE_BASE64` | profilo di provisioning in Base64 |
+
+### In locale
 
 ```bash
 brew install xcodegen
+git clone https://github.com/iamgasgass/iZeta.git
+cd iZeta
 xcodegen generate
 open iZeta.xcodeproj
 ```
 
-## Struttura
+Il file `iZeta.xcodeproj` e l'`Info.plist` sono generati da `project.yml` e non sono nel repository.
+
+## Test
+
+| Workflow | Cosa verifica |
+|---|---|
+| [**Engine Tests**](.github/workflows/engine-tests.yml) | motore archivi e icone, su macOS (dettagli sotto) |
+| [**UI Check**](.github/workflows/ui-check.yml) | avvia l'app nel simulatore con file di esempio e salva le schermate di elenco, griglia, tema scuro, Strumenti e Impostazioni |
+
+**Engine Tests** compila in un pacchetto Swift i sorgenti di `Sources/iZeta/Archive`, più il riconoscimento e la composizione delle icone, ed esegue:
+- **7z cifrati** creati sia da iZeta sia da 7-Zip (`7zz`): password mancante o errata, password Unicode ed emoji, estrazione byte per byte, test di integrità e archivi danneggiati;
+- **ZIP** creati da Finder, Info-ZIP, Python e 7-Zip (anche AES), con struttura delle cartelle e protezione zip slip;
+- **icone:** confronto con le icone reali dell'app File di iPhone.
+
+In locale, su macOS con Xcode:
+
+```bash
+brew install sevenzip      # serve per creare gli archivi di prova
+Tests/Engine/run.sh
+```
+
+## Struttura del progetto
 
 ```
-Sources/iZeta/
-  App/        avvio, schede, stato condiviso, impostazioni
-  Archive/    motore: ZIP (lettura/scrittura, AES, ZipCrypto), TAR, flussi, creazione
-    Readers/  RAR, 7Z, ISO, CPIO, AR, Apple Archive, TAR, flusso singolo
-    Compression/ GZip/XZ/LZFSE/Brotli in streaming, LZW (.Z)
-  Files/      percorsi, operazioni sui file, tipi di file
-  Services/   server Wi-Fi
-  Views/      interfaccia Liquid Glass
+iZeta/
+├── project.yml                 configurazione XcodeGen (target, pacchetti, Info.plist)
+├── Sources/iZeta/
+│   ├── App/                    avvio, schede, stato condiviso, impostazioni
+│   ├── Archive/                motore archivi: ZIP (lettura/scrittura, AES, ZipCrypto), TAR, creazione
+│   │   ├── Readers/            RAR, 7Z, ISO, CPIO, AR, Apple Archive, TAR, flussi singoli
+│   │   └── Compression/        GZip/XZ/LZFSE/Brotli/Zlib in streaming, LZW (.Z)
+│   ├── Files/                  percorsi, operazioni sui file, tipi e icone dei file
+│   ├── Services/               server per il trasferimento Wi-Fi
+│   ├── Views/                  interfaccia SwiftUI Liquid Glass
+│   └── Resources/              Assets (icona dell'app, cartella, colori)
+├── Packages/PLzmaSDK/          PLzmaSDK 1.6.2 incluso, con correzione per le password Unicode
+├── Tests/Engine/               test del motore archivi e delle icone (Swift Package)
+├── docs/                       icona e schermate del README
+└── .github/workflows/          build, test del motore, controllo dell'interfaccia
 ```
 
-## Licenze di terze parti
+## Privacy e permessi
 
-- [SWCompression](https://github.com/tsolomko/SWCompression) — MIT
-- [UnrarKit](https://github.com/abbeycode/UnrarKit) — BSD 2-Clause, include il codice UnRAR
-- [PLzmaSDK](https://github.com/OlehKulykov/PLzmaSDK) — MIT, include l'LZMA SDK di Igor Pavlov (pubblico dominio)
-  (licenza UnRAR: consente l'estrazione, non la creazione di archivi RAR)
+iZeta lavora sui file del dispositivo e usa la rete solo per il trasferimento Wi-Fi in rete locale, quando lo avvii tu. Permessi richiesti:
 
-## Test del motore archivi
+| Permesso | Uso |
+|---|---|
+| Face ID | blocco dell'app |
+| Rete locale | trasferimento file via Wi-Fi dal browser del computer |
+| Aggiunta alla libreria Foto | salvataggio di immagini e video estratti |
 
-`Tests/Engine/run.sh` (macOS con Xcode) compila i sorgenti di `Sources/iZeta/Archive` in un pacchetto Swift e verifica i 7z cifrati creati sia da iZeta sia da 7-Zip (`7zz`): password mancante o errata, estrazione byte per byte, test di integrità, annullamento. Gira in CI nel workflow *Engine Tests*.
+## Dipendenze e licenze
+
+| Pacchetto | Versione | Uso | Licenza |
+|---|---|---|---|
+| [SWCompression](https://github.com/tsolomko/SWCompression) | 4.9.1 | BZip2, LZMA, LZ4, TAR e altri formati | MIT |
+| [UnrarKit](https://github.com/abbeycode/UnrarKit) | 2.11.0-beta2 | archivi RAR (include il codice UnRAR) | BSD 2-Clause + licenza UnRAR |
+| [PLzmaSDK](https://github.com/OlehKulykov/PLzmaSDK) | 1.6.2 (incluso, con correzioni) | archivi 7Z e AES-256 (LZMA SDK di Igor Pavlov) | MIT; LZMA SDK di pubblico dominio |
+
+Le modifiche a PLzmaSDK sono descritte in [`Packages/PLzmaSDK/PATCHES.md`](Packages/PLzmaSDK/PATCHES.md).
