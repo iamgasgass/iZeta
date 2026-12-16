@@ -19,7 +19,7 @@ enum DocumentIconComposer {
         var weight: CGFloat     // come UIFont.Weight (0 = regular, 0,23 = medium, 0,3 = semibold)
         var rounded: Bool
     }
-    static let defaultLabelFont = FontSpec(weight: 0.1, rounded: true)
+    static let defaultLabelFont = FontSpec(weight: 0.1, rounded: false)
     static let defaultQuestionFont = FontSpec(weight: 0.0, rounded: false)
 
     static func compose(base: CGImage, label: String, style: Style,
@@ -132,8 +132,10 @@ enum DocumentIconComposer {
             }
             // estensione al posto di "ZIP", stessa altezza e stessa base
             let capH = Double(lb.3 - lb.1 + 1)
+            // centrata come la scritta originale (il pixel i copre [i, i+1), da qui il +1)
+            let labelCenter = found != nil ? Double(lb.0 + lb.2 + 1) / 2 : Double(x0) + pw / 2
             drawGlyphs(label, spec: labelFont, color: inkColor, in: ctx,
-                       centerX: Double(x0) + pw / 2, bottom: cgY(Double(lb.3) + 1), height: capH,
+                       centerX: labelCenter, bottom: cgY(Double(lb.3) + 1), height: capH,
                        maxWidth: pw * 0.80)
             return ctx.makeImage()
         }

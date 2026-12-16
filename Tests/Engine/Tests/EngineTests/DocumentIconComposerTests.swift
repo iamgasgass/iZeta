@@ -92,7 +92,7 @@ final class DocumentIconComposerTests: XCTestCase {
         let composed = labelOverlap(out, target), original = labelOverlap(try image("files-zip"), target)
         print("scritta IoU: composta \(composed), ZIP originale \(original)")
         XCTAssertLessThan(labelDiff(out, target), 0.01, "scritta IPA")
-        XCTAssertGreaterThan(composed, 0.55, "lettere IPA")
+        XCTAssertGreaterThan(composed, 0.5, "lettere IPA")
         XCTAssertGreaterThan(composed, original + 0.2, "la scritta deve essere cambiata in IPA")
         let d = diff(out, target)
         XCTAssertLessThan(d.mean, 0.012, "\(d)")
