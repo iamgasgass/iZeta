@@ -96,4 +96,51 @@ enum IconAnalysis {
         // verticale, che lascia uniforme ogni riga)
         return coverage > 0.85 && meanSat < 0.10 && (spread < 0.16 || horizontal < 0.025)
     }
+
+    /// Riconosce la pagina bianca vuota (documento generico senza disegno né scritta) che iOS dà alle
+    /// app per i tipi che non conosce: forma di pagina e interno uniforme, senza segni.
+    static func isBlankDocument(_ image: CGImage?) -> Bool {
+        guard let image, image.width > 0, image.height > 0 else { return false }
+        let side = 96
+        var px = [UInt8](repeating: 0, count: side * side * 4)
+        guard let ctx = CGContext(data: &px, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        let scale = Double(side) / Double(max(image.width, image.height))
+        let dw = Double(image.width) * scale, dh = Double(image.height) * scale
+        ctx.interpolationQuality = .medium
+        ctx.draw(image, in: CGRect(x: (Double(side) - dw) / 2, y: (Double(side) - dh) / 2, width: dw, height: dh))
+        func luma(_ x: Int, _ y: Int) -> Double? {
+            let i = (y * side + x) * 4
+            let a = Double(px[i + 3])
+            guard a > 200 else { return nil }
+            return (0.299 * Double(px[i]) + 0.587 * Double(px[i + 1]) + 0.114 * Double(px[i + 2])) / a
+        }
+        var x0 = side, y0 = side, x1 = -1, y1 = -1
+        for y in 0..<side { for x in 0..<side where px[(y * side + x) * 4 + 3] > 128 {
+            x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
+        } }
+        guard x1 > x0, y1 > y0 else { return false }
+        let w = Double(x1 - x0 + 1), h = Double(y1 - y0 + 1)
+        let aspect = w / h
+        guard aspect > 0.6, aspect < 0.86 else { return false }     // forma di pagina, non quadrato
+
+        // interno sotto la piega e lontano dai bordi: deve essere chiaro e senza segni
+        var total = 0, marks = 0, sum = 0.0
+        let ix0 = x0 + Int(w * 0.10), ix1 = x1 - Int(w * 0.10)
+        let iy0 = y0 + Int(h * 0.30), iy1 = y1 - Int(h * 0.05)
+        guard ix1 > ix0, iy1 > iy0 else { return false }
+        for y in iy0...iy1 {
+            var row: [Double] = []
+            for x in ix0...ix1 { if let l = luma(x, y) { row.append(l) } }
+            guard row.count > 4 else { continue }
+            let sorted = row.sorted(), median = sorted[sorted.count / 2]
+            for l in row {
+                total += 1; sum += l
+                if abs(l - median) > 0.06 { marks += 1 }
+            }
+        }
+        guard total > 0 else { return false }
+        return sum / Double(total) > 0.80 && Double(marks) / Double(total) < 0.004
+    }
 }

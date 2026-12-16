@@ -59,4 +59,16 @@ final class IconAnalysisTests: XCTestCase {
         ctx.fill(CGRect(x: 4, y: 4, width: 56, height: 56))
         XCTAssertFalse(IconAnalysis.isGenericPlaceholder(ctx.makeImage()))
     }
+
+    func testBlankDocumentIsRecognised() throws {
+        // pagina bianca vuota che iOS ha dato a iZeta per un .apk (iPhone, iOS 27)
+        XCTAssertTrue(IconAnalysis.isBlankDocument(try image("blank")))
+        XCTAssertFalse(IconAnalysis.isGenericPlaceholder(try image("blank")))
+    }
+
+    func testRealDocumentIconsAreNotBlank() throws {
+        for n in ["zip", "yaml", "js", "folder", "ipa"] {
+            XCTAssertFalse(IconAnalysis.isBlankDocument(try image(n)), n)
+        }
+    }
 }

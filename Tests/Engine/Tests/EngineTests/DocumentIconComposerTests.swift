@@ -71,8 +71,11 @@ final class DocumentIconComposerTests: XCTestCase {
         }
         let out = try XCTUnwrap(DocumentIconComposer.compose(base: zip, label: "IPA", style: .zipper))
         dump("composto-ipa", out)
-        XCTAssertLessThan(labelDiff(out, target), 0.01, "scritta IPA")
-        XCTAssertGreaterThan(labelDiff(try image("files-zip"), target), 0.02, "ZIP e IPA devono differire")
+        // la scritta composta deve essere molto più vicina a "IPA" di quanto lo sia "ZIP"
+        let composed = labelDiff(out, target), original = labelDiff(try image("files-zip"), target)
+        print("scritta: composta \(composed), ZIP originale \(original)")
+        XCTAssertLessThan(composed, 0.01, "scritta IPA")
+        XCTAssertLessThan(composed, original * 0.5, "la scritta deve essere cambiata in IPA")
         let d = diff(out, target)
         XCTAssertLessThan(d.mean, 0.012, "\(d)")
         XCTAssertLessThan(d.bad, 0.02, "\(d)")

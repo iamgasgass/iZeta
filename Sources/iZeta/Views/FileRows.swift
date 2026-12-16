@@ -162,7 +162,10 @@ struct SystemFileIcon: View {
         var result: (UIImage, Bool)?
         // .ipa: iOS dà all'app solo il segnaposto grigio delle app. L'app File mostra l'icona ZIP con
         // scritto "IPA": si compone direttamente, senza chiedere altro a iOS.
-        let skipOwn = forceInherited || ext == "ipa"
+        // Tipi generici (.apk, .deb, .conf, tipi non dichiarati…): l'app File mostra la pagina con il
+        // punto interrogativo e l'estensione. iOS alle altre app dà la pagina bianca vuota o il quadrato
+        // grigio, quindi non si chiede nulla e si compone direttamente l'icona.
+        let skipOwn = forceInherited || ext == "ipa" || Self.isGenericType(url)
         // Anteprima del contenuto. Anche qui iOS può restituire il segnaposto grigio (per esempio
         // l'icona generica delle app per gli .ipa): va scartato, e si passa all'icona del tipo.
         if !skipOwn {
@@ -175,14 +178,15 @@ struct SystemFileIcon: View {
         if result == nil, !forceKindIcons, !skipOwn {
             let req = QLThumbnailGenerator.Request(fileAt: url, size: box, scale: scale, representationTypes: .icon)
             if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: req),
-               !IconAnalysis.isGenericPlaceholder(rep.cgImage) {
+               !IconAnalysis.isGenericPlaceholder(rep.cgImage), !IconAnalysis.isBlankDocument(rep.cgImage) {
                 result = (rep.uiImage, false)
             }
         }
         if result == nil, !forceKindIcons, !skipOwn {
             let icons = UIDocumentInteractionController(url: url).icons
             if let best = icons.max(by: { $0.size.width < $1.size.width }), best.size.width >= 32,
-               !IconAnalysis.isGenericPlaceholder(best.cgImage ?? Self.rendered(best)) {
+               !IconAnalysis.isGenericPlaceholder(best.cgImage ?? Self.rendered(best)),
+               !IconAnalysis.isBlankDocument(best.cgImage ?? Self.rendered(best)) {
                 result = (best, false)
             }
         }
@@ -202,13 +206,33 @@ struct SystemFileIcon: View {
 extension SystemFileIcon {
     private static let composedCache = NSCache<NSString, UIImage>()
 
+    /// Estensioni che l'app File mostra sempre con il punto interrogativo.
+    static let genericExtensions: Set<String> = ["apk", "xapk", "apks", "aab", "deb", "udeb", "conf"]
+
+    /// Tipi con contenuto per cui iOS ha un'icona propria (immagini, audio/video, testo, PDF, archivi,
+    /// documenti Office/iWork, font, 3D…).
+    private static let knownContent: [UTType] = [
+        .image, .audiovisualContent, .pdf, .text, .archive, .presentation, .spreadsheet, .rtf, .rtfd,
+        .flatRTFD, .font, .threeDContent, .usdz, .epub, .compositeContent, .webArchive, .vCard,
+    ]
+
+    /// true: tipo generico, senza icona propria in iOS (l'app File lo mostra con il "?").
+    static func isGenericType(_ url: URL) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        if ext.isEmpty || genericExtensions.contains(ext) { return true }
+        if ext == "ipa" { return false }
+        guard let type = UTType(filenameExtension: ext), !type.isDynamic else { return true }
+        return !knownContent.contains { type.conforms(to: $0) }
+    }
+
     /// Icona nello stile dell'app File per i tipi senza icona propria (vedi DocumentIconComposer).
     @MainActor
     static func filesStyleIcon(for url: URL, size: CGFloat) async -> UIImage? {
         let ext = url.pathExtension
         let label = ext.isEmpty ? "" : ext.uppercased()
         let type = ext.isEmpty ? nil : UTType(filenameExtension: ext.lowercased())
-        let zipper = ext.lowercased() == "ipa" || (type.map { !$0.isDynamic && $0.conforms(to: .archive) } ?? false)
+        let zipper = ext.lowercased() == "ipa"
+            || (!isGenericType(url) && (type.map { !$0.isDynamic && $0.conforms(to: .archive) } ?? false))
         let key = "\(label)|\(zipper)|\(Int(size))" as NSString
         if let img = composedCache.object(forKey: key) { return img }
         guard let probe = probeFile("zip"), let base = await stockIcon(for: probe, size: size),
@@ -262,14 +286,23 @@ struct KindIcon: View {
 
     var body: some View {
         if kind == .folder {
-            // la cartella dell'icona di iZeta, nei colori delle cartelle di iOS
-            Image("FolderIcon")
+            // la cartella dell'icona di iZeta, nei colori delle cartelle di iOS; con un foglio bianco
+            // che sporge quando contiene qualcosa, come nell'app File
+            Image(Self.hasContents(url) ? "FolderIconFilled" : "FolderIcon")
                 .resizable()
                 .interpolation(.high)
                 .scaledToFit()
         } else {
             page
         }
+    }
+
+    /// true se la cartella contiene almeno un elemento visibile.
+    static func hasContents(_ url: URL) -> Bool {
+        guard let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil,
+                                                     options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants,
+                                                               .skipsPackageDescendants]) else { return false }
+        return e.nextObject() != nil
     }
 
     private var label: String {
