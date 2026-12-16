@@ -36,11 +36,13 @@ final class DocumentIconComposerTests: XCTestCase {
         return (sum / Double(max(n, 1)), Double(bad) / Double(max(n, 1)))
     }
 
+    /// salva l'immagine in /tmp/izeta-icons (il workflow la stampa nel log dopo i test)
     private func dump(_ name: String, _ img: CGImage) {
-        let data = NSMutableData()
-        guard let dst = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return }
+        let dir = URL(fileURLWithPath: "/tmp/izeta-icons", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        guard let dst = CGImageDestinationCreateWithURL(dir.appendingPathComponent("\(name).png") as CFURL,
+                                                        UTType.png.identifier as CFString, 1, nil) else { return }
         CGImageDestinationAddImage(dst, img, nil); CGImageDestinationFinalize(dst)
-        print("IMG-BEGIN \(name).png\n\((data as Data).base64EncodedString())\nIMG-END")
     }
 
     private let candidates: [DocumentIconComposer.FontSpec] = [0.0, 0.1, 0.23, 0.3].flatMap { w in

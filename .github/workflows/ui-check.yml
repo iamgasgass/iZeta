@@ -5,7 +5,7 @@ name: UI Check
 on:
   push:
     branches: [main, master]
-    paths: ["Sources/iZeta/Views/**", "Sources/iZeta/App/**", ".github/workflows/ui-check.yml"]
+    paths: ["Sources/iZeta/Views/**", "Sources/iZeta/Files/**", "Sources/iZeta/App/**", ".github/workflows/ui-check.yml"]
   workflow_dispatch:
 
 concurrency:

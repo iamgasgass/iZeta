@@ -19,8 +19,8 @@ enum DocumentIconComposer {
         var weight: CGFloat     // come UIFont.Weight (0 = regular, 0,23 = medium, 0,3 = semibold)
         var rounded: Bool
     }
-    static let defaultLabelFont = FontSpec(weight: 0.0, rounded: false)
-    static let defaultQuestionFont = FontSpec(weight: 0.23, rounded: true)
+    static let defaultLabelFont = FontSpec(weight: 0.1, rounded: true)
+    static let defaultQuestionFont = FontSpec(weight: 0.0, rounded: false)
 
     static func compose(base: CGImage, label: String, style: Style,
                         labelFont: FontSpec = defaultLabelFont,

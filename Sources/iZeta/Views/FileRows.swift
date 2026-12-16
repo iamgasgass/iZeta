@@ -142,6 +142,7 @@ struct SystemFileIcon: View {
         // Cartelle: sui dispositivi reali iOS restituisce risultati incoerenti (segnaposto grigio se
         // vuota, icona da documento se contiene sottocartelle). Si usa sempre l'icona di iZeta.
         if isFolder { return nil }
+        let ext = url.pathExtension.lowercased()
         let mtime = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?
             .timeIntervalSinceReferenceDate ?? 0
         let key = "\(url.path)|\(Int(size))|\(mtime)" as NSString
@@ -159,33 +160,35 @@ struct SystemFileIcon: View {
         let scale = UIScreen.main.scale
         let box = CGSize(width: size, height: size)
         var result: (UIImage, Bool)?
+        // .ipa: iOS dà all'app solo il segnaposto grigio delle app. L'app File mostra l'icona ZIP con
+        // scritto "IPA": si compone direttamente, senza chiedere altro a iOS.
+        let skipOwn = forceInherited || ext == "ipa"
         // Anteprima del contenuto. Anche qui iOS può restituire il segnaposto grigio (per esempio
         // l'icona generica delle app per gli .ipa): va scartato, e si passa all'icona del tipo.
-        if !forceInherited {
+        if !skipOwn {
             let req = QLThumbnailGenerator.Request(fileAt: url, size: box, scale: scale, representationTypes: .thumbnail)
             if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: req),
                rep.type == .thumbnail, !IconAnalysis.isGenericPlaceholder(rep.cgImage) {
                 result = (rep.uiImage, true)
             }
         }
-        if result == nil, !forceKindIcons, !forceInherited {
+        if result == nil, !forceKindIcons, !skipOwn {
             let req = QLThumbnailGenerator.Request(fileAt: url, size: box, scale: scale, representationTypes: .icon)
             if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: req),
                !IconAnalysis.isGenericPlaceholder(rep.cgImage) {
                 result = (rep.uiImage, false)
             }
         }
-        if result == nil, !forceKindIcons, !forceInherited {
+        if result == nil, !forceKindIcons, !skipOwn {
             let icons = UIDocumentInteractionController(url: url).icons
             if let best = icons.max(by: { $0.size.width < $1.size.width }), best.size.width >= 32,
                !IconAnalysis.isGenericPlaceholder(best.cgImage ?? Self.rendered(best)) {
                 result = (best, false)
             }
         }
-        // iOS non ha un'icona propria per questo tipo (o restituisce il segnaposto): si usa l'icona di
-        // sistema del tipo più vicino a cui è conforme, come fa iOS per i tipi senza icona, e alla fine
-        // l'icona di documento generico di iOS.
-        if result == nil, !forceKindIcons, let img = await inheritedStockIcon(for: url, size: size) {
+        // iOS non ha un'icona per questo tipo (o dà il segnaposto): come l'app File, l'icona ZIP di iOS
+        // con l'estensione del file, e per i tipi sconosciuti il punto interrogativo al posto della cerniera.
+        if result == nil, !forceKindIcons, let img = await filesStyleIcon(for: url, size: size) {
             result = (img, false)
         }
         if let result {
@@ -197,36 +200,24 @@ struct SystemFileIcon: View {
 }
 
 extension SystemFileIcon {
-    private static let probeCache = NSCache<NSString, UIImage>()
+    private static let composedCache = NSCache<NSString, UIImage>()
 
-    /// Tipi generali in ordine dal più specifico: se un file è conforme a uno di questi, iOS ne
-    /// eredita l'icona. I tipi d'app e i pacchetti sono esclusi (la loro icona è il segnaposto grigio).
-    private static let parents: [UTType] = [
-        .zip, .gzip, .bz2, .archive, .json, .xml, .yaml, .html, .sourceCode, .script,
-        .commaSeparatedText, .plainText, .text, .pdf, .image, .audio, .movie, .font,
-    ]
-
-    /// Icona di sistema ereditata da un tipo più generale, o quella di documento generico.
+    /// Icona nello stile dell'app File per i tipi senza icona propria (vedi DocumentIconComposer).
     @MainActor
-    static func inheritedStockIcon(for url: URL, size: CGFloat) async -> UIImage? {
-        var candidates: [(String, String)] = []   // (identificatore, estensione di prova)
-        if let own = UTType(filenameExtension: url.pathExtension.lowercased()) {
-            for t in parents where own != t && own.conforms(to: t) {
-                if let ext = t.preferredFilenameExtension { candidates.append((t.identifier, ext)) }
-            }
-        }
-        // documento generico: un'estensione che nessuna app dichiara
-        candidates.append(("generic", "izetadocument"))
-        for (id, ext) in candidates {
-            let key = "\(id)|\(Int(size))" as NSString
-            if let img = probeCache.object(forKey: key) { return img }
-            guard let probe = probeFile(ext) else { continue }
-            if let img = await stockIcon(for: probe, size: size) {
-                probeCache.setObject(img, forKey: key)
-                return img
-            }
-        }
-        return nil
+    static func filesStyleIcon(for url: URL, size: CGFloat) async -> UIImage? {
+        let ext = url.pathExtension
+        let label = ext.isEmpty ? "" : ext.uppercased()
+        let type = ext.isEmpty ? nil : UTType(filenameExtension: ext.lowercased())
+        let zipper = ext.lowercased() == "ipa" || (type.map { !$0.isDynamic && $0.conforms(to: .archive) } ?? false)
+        let key = "\(label)|\(zipper)|\(Int(size))" as NSString
+        if let img = composedCache.object(forKey: key) { return img }
+        guard let probe = probeFile("zip"), let base = await stockIcon(for: probe, size: size),
+              let cg = base.cgImage ?? rendered(base),
+              let out = DocumentIconComposer.compose(base: cg, label: label, style: zipper ? .zipper : .unknown)
+        else { return nil }
+        let img = UIImage(cgImage: out, scale: base.scale, orientation: .up)
+        composedCache.setObject(img, forKey: key)
+        return img
     }
 
     /// File vuoto di prova con l'estensione data, nella cache dell'app.
@@ -236,7 +227,11 @@ extension SystemFileIcon {
         let dir = caches.appendingPathComponent("IconProbes", isDirectory: true)
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let file = dir.appendingPathComponent("documento.\(ext)")
-        if !fm.fileExists(atPath: file.path) { fm.createFile(atPath: file.path, contents: Data()) }
+        if !fm.fileExists(atPath: file.path) {
+            // per lo ZIP un archivio vuoto valido (solo il record di fine archivio)
+            let eocd = Data([0x50, 0x4B, 0x05, 0x06] + [UInt8](repeating: 0, count: 18))
+            fm.createFile(atPath: file.path, contents: ext == "zip" ? eocd : Data())
+        }
         return file
     }
 

@@ -22,6 +22,8 @@ enum DebugSeed {
         try? Data(repeating: 0, count: 64).write(to: docs.appendingPathComponent("brano.mp3"))
         try? Data("[Interface]\n".utf8).write(to: docs.appendingPathComponent("Loopback.conf"))
         try? Data([0x50, 0x4B, 0x05, 0x06] + [UInt8](repeating: 0, count: 18)).write(to: docs.appendingPathComponent("App.ipa"))
+        try? Data([0x50, 0x4B, 0x05, 0x06] + [UInt8](repeating: 0, count: 18)).write(to: docs.appendingPathComponent("App.apk"))
+        try? Data("!<arch>\n".utf8).write(to: docs.appendingPathComponent("Aggiornamento.deb"))
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 300))
         let jpg = renderer.jpegData(withCompressionQuality: 0.8) { ctx in
             UIColor.systemTeal.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 400, height: 300))

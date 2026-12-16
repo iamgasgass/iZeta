@@ -39,3 +39,11 @@ jobs:
 
       - name: Esegui i test
         run: Tests/Engine/run.sh
+
+      - name: Icone composte nel log
+        if: always()
+        run: |
+          for f in /tmp/izeta-icons/*.png; do
+            [ -f "$f" ] || continue
+            echo "IMG-BEGIN $(basename "$f")"; base64 -i "$f" | tr -d '\n'; echo; echo "IMG-END"
+          done
