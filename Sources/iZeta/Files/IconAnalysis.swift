@@ -16,7 +16,10 @@ enum IconAnalysis {
         guard let ctx = CGContext(data: &px, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
                                   space: CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-        ctx.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        // proporzioni conservate: un'immagine non quadrata non deve diventare "quadrata"
+        let scale = Double(side) / Double(max(image.width, image.height))
+        let dw = Double(image.width) * scale, dh = Double(image.height) * scale
+        ctx.draw(image, in: CGRect(x: (Double(side) - dw) / 2, y: (Double(side) - dh) / 2, width: dw, height: dh))
         func alpha(_ x: Int, _ y: Int) -> UInt8 { px[(y * side + x) * 4 + 3] }
 
         // riquadro della parte visibile
