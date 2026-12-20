@@ -38,7 +38,7 @@ enum FolderColor: String, CaseIterable, Identifiable {
         case .blue: return .systemBlue
         case .purple: return .systemPurple
         case .gray: return .systemGray
-        case .dark: return UIColor(red: 0.16, green: 0.16, blue: 0.17, alpha: 1)
+        case .dark: return UIColor(red: 0.27, green: 0.27, blue: 0.29, alpha: 1)
         case .izeta: return UIColor(red: 0.47, green: 0.42, blue: 0.95, alpha: 1)
         }
     }

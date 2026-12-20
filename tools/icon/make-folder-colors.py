@@ -34,10 +34,10 @@ PALETTE["standard"] = (STD, STD)
 # viola della cartella dell'icona di iZeta (uguale nell'icona chiara e scura)
 IZ = dict(back=((88, 76, 212), (62, 50, 176)), front=((150, 136, 255), (102, 84, 232)), low=(30, 20, 90))
 PALETTE["izeta"] = (IZ, IZ)
-# cartella scura (stile cartelle in modalità scura): retro grigio, fronte quasi nero che schiarisce
-# verso il basso, bordo superiore appena accennato; foglio meno abbagliante
-DARK = dict(back=((70, 70, 72), (58, 58, 60)), front=((22, 22, 23), (43, 43, 44)), low=(0, 0, 0),
-            rim=0.14, sheet=((228, 228, 232), (200, 202, 208)))
+# cartella scura: stessa struttura degli altri colori (retro più scuro del fronte, fronte più
+# chiaro in alto, stesso bordo chiaro), nei toni grafite della cartella in modalità scura
+DARK = dict(back=((50, 50, 54), (36, 36, 40)), front=((88, 88, 93), (56, 56, 60)), low=(0, 0, 0),
+            sheet=((236, 236, 240), (214, 216, 222)))
 PALETTE["dark"] = (DARK, DARK)
 
 def render(t, filled):
