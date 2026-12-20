@@ -34,6 +34,11 @@ PALETTE["standard"] = (STD, STD)
 # viola della cartella dell'icona di iZeta (uguale nell'icona chiara e scura)
 IZ = dict(back=((88, 76, 212), (62, 50, 176)), front=((150, 136, 255), (102, 84, 232)), low=(30, 20, 90))
 PALETTE["izeta"] = (IZ, IZ)
+# cartella scura (stile cartelle in modalità scura): retro grigio, fronte quasi nero che schiarisce
+# verso il basso, bordo superiore appena accennato; foglio meno abbagliante
+DARK = dict(back=((70, 70, 72), (58, 58, 60)), front=((22, 22, 23), (43, 43, 44)), low=(0, 0, 0),
+            rim=0.14, sheet=((228, 228, 232), (200, 202, 208)))
+PALETTE["dark"] = (DARK, DARK)
 
 def render(t, filled):
     base = Image.new("RGBA", (SS, SS), (0, 0, 0, 0))
@@ -47,12 +52,13 @@ def render(t, filled):
         ssh = Image.new("RGBA", (SS, SS), (0, 0, 0, 0))
         ssh.putalpha(sheet.filter(ImageFilter.GaussianBlur(P(6))).point(lambda v: int(v * 0.16)))
         base = Image.alpha_composite(base, ImageChops.offset(ssh, 0, int(P(3))))
-        base = fill(base, sheet, (255, 255, 255, 255), (236, 241, 247, 255), 282, 340)
+        st, sb = t.get("sheet", ((255, 255, 255), (236, 241, 247)))
+        base = fill(base, sheet, st + (255,), sb + (255,), 282, 340)
         cast = ImageChops.subtract(ImageChops.offset(front, 0, -int(P(7))), front).filter(ImageFilter.GaussianBlur(P(3)))
         base = solid(base, ImageChops.multiply(cast, sheet), t["low"], 0.28)
     base = fill(base, front, t["front"][0] + (255,), t["front"][1] + (255,), 320, 812)
     rim = ImageChops.subtract(front, ImageChops.offset(front, 0, int(P(8))))
-    base = solid(base, rim, (255, 255, 255), 0.55)
+    base = solid(base, rim, (255, 255, 255), t.get("rim", 0.55))
     low = ImageChops.subtract(front, ImageChops.offset(front, 0, -int(P(9))))
     base = solid(base, low, t["low"], 0.18)
     return base.crop(tuple(int(P(v)) for v in (120, 150, 904, 934)))

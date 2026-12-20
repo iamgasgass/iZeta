@@ -2,10 +2,10 @@ import SwiftUI
 import UIKit
 import Darwin
 
-/// Colori delle cartelle: gli stessi dei tag dell'app File, l'azzurro predefinito e il viola
-/// della cartella dell'icona di iZeta. Ogni colore ha la versione chiara e scura (Assets › Folders).
+/// Colori delle cartelle: gli stessi dei tag dell'app File, l'azzurro predefinito, la cartella
+/// scura (stile modalità scura) e il viola della cartella dell'icona di iZeta. Ogni colore ha la versione chiara e scura (Assets › Folders).
 enum FolderColor: String, CaseIterable, Identifiable {
-    case standard, red, orange, yellow, green, blue, purple, gray, izeta
+    case standard, red, orange, yellow, green, blue, purple, gray, dark, izeta
 
     var id: String { rawValue }
 
@@ -19,6 +19,7 @@ enum FolderColor: String, CaseIterable, Identifiable {
         case .blue: return "Blu"
         case .purple: return "Viola"
         case .gray: return "Grigio"
+        case .dark: return "Scuro"
         case .izeta: return "iZeta"
         }
     }
@@ -37,6 +38,7 @@ enum FolderColor: String, CaseIterable, Identifiable {
         case .blue: return .systemBlue
         case .purple: return .systemPurple
         case .gray: return .systemGray
+        case .dark: return UIColor(red: 0.16, green: 0.16, blue: 0.17, alpha: 1)
         case .izeta: return UIColor(red: 0.47, green: 0.42, blue: 0.95, alpha: 1)
         }
     }

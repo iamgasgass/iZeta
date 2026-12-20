@@ -114,7 +114,7 @@ e gestisci i tuoi file come nell'app File di iOS.
   - icone di sistema di iOS per ogni tipo;
   - per i tipi senza icona propria, la pagina ZIP di iOS con l'estensione (per esempio IPA) o con il punto interrogativo;
   - cartelle con la forma della cartella dell'icona, con un foglio bianco che sporge quando contengono qualcosa.
-- **Colore delle cartelle** come i tag dell'app File (rosso, arancione, giallo, verde, blu, viola, grigio), più l'azzurro predefinito e il viola dell'icona di iZeta, in versione chiara e scura:
+- **Colore delle cartelle** come i tag dell'app File (rosso, arancione, giallo, verde, blu, viola, grigio), più l'azzurro predefinito, la cartella scura e il viola dell'icona di iZeta, in versione chiara e scura:
   - colore predefinito in *Impostazioni › Cartelle* o nel menu "…" della sezione File;
   - colore di una singola cartella tenendo premuta la cartella (*Colore cartella*) o dal menu "…" quando la cartella è aperta. Il colore segue la cartella se la rinomini, la sposti o la copi.
 - Interfaccia **in italiano**, per **iPhone e iPad**, in verticale e orizzontale.
