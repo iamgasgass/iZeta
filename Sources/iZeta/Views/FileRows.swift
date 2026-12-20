@@ -286,9 +286,9 @@ struct KindIcon: View {
 
     var body: some View {
         if kind == .folder {
-            // la cartella dell'icona di iZeta, nei colori delle cartelle di iOS; con un foglio bianco
-            // che sporge quando contiene qualcosa, come nell'app File
-            Image(Self.hasContents(url) ? "FolderIconFilled" : "FolderIcon")
+            // la cartella dell'icona di iZeta nel colore scelto (predefinito o della cartella), con un
+            // foglio bianco che sporge quando contiene qualcosa, come nell'app File
+            Image(FolderColors.shared.color(for: url).assetName(filled: Self.hasContents(url)))
                 .resizable()
                 .interpolation(.high)
                 .scaledToFit()

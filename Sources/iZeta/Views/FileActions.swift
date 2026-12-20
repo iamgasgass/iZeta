@@ -143,6 +143,13 @@ struct FileContextMenu: View {
             }
             Button { sheet = .info(item.url) } label: { Label("Informazioni", systemImage: "info.circle") }
         }
+        if item.isDirectory {
+            Menu {
+                FolderColorMenu(url: item.url)
+            } label: {
+                Label("Colore cartella", systemImage: "paintpalette")
+            }
+        }
         Button(role: .destructive, action: onDelete) { Label("Elimina", systemImage: "trash") }
     }
 }

@@ -212,6 +212,20 @@ struct BrowserView: View {
                         }
                     }
                     Section("Ordina") { sortMenu }
+                    Section {
+                        if !isRoot {
+                            Menu {
+                                FolderColorMenu(url: folder)
+                            } label: {
+                                Label("Colore di questa cartella", systemImage: "paintpalette")
+                            }
+                        }
+                        Menu {
+                            DefaultFolderColorMenu()
+                        } label: {
+                            Label("Colore delle cartelle", systemImage: "folder")
+                        }
+                    }
                 } label: { Image(systemName: "ellipsis.circle") }
             }
         }

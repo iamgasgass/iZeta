@@ -236,7 +236,8 @@ struct ExtractSheet: View {
                         GlassFieldLabel("Destinazione")
                         Button { choosingFolder = true } label: {
                             HStack {
-                                Image("FolderIcon").resizable().scaledToFit().frame(width: 26, height: 26)
+                                Image(FolderColors.shared.color(for: parent ?? destinationParent).assetName(filled: false))
+                                    .resizable().scaledToFit().frame(width: 26, height: 26)
                                 Text(destinationLabel).lineLimit(1).truncationMode(.head)
                                 Spacer()
                                 GlassChevron()

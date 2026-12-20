@@ -14,6 +14,11 @@ enum DebugSeed {
             try? fm.createDirectory(at: docs.appendingPathComponent(d), withIntermediateDirectories: true)
         }
         try? Data("Appunti\n".utf8).write(to: docs.appendingPathComponent("Progetti/note.txt"))
+        // colori delle cartelle (stesso attributo esteso di FolderColors)
+        for (d, c) in [("Progetti", "izeta"), ("Foto vacanze", "orange")] {
+            let bytes = Array(c.utf8)
+            _ = setxattr(docs.appendingPathComponent(d).path, "com.iamgasgass.izeta.folder-color", bytes, bytes.count, 0, 0)
+        }
         try? Data("Testo di prova\n".utf8).write(to: docs.appendingPathComponent("Leggimi.txt"))
         try? Data("{\"a\": 1}".utf8).write(to: docs.appendingPathComponent("dati.json"))
         try? Data("a,b\n1,2\n".utf8).write(to: docs.appendingPathComponent("tabella.csv"))

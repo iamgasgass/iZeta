@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(LibraryStore.self) private var library
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
     @State private var cacheCleared = false
+    private var folderColors: FolderColors { FolderColors.shared }
 
     var body: some View {
         @Bindable var s = settings
@@ -21,6 +22,20 @@ struct SettingsView: View {
                 Toggle("Vista a griglia", isOn: $s.gridLayout)
                 Toggle("Mostra file nascosti", isOn: $s.showHiddenFiles)
                 Toggle("Cartelle in alto", isOn: $s.foldersFirst)
+            }
+
+            group("Cartelle", "folder.fill") {
+                Text("Colore delle cartelle che non hanno un colore proprio. Per una sola cartella: tocca e tieni premuto la cartella › Colore cartella.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                FolderColorGrid(selected: folderColors.defaultColor) { folderColors.defaultColor = $0 }
+                Button(role: .destructive) {
+                    let n = folderColors.resetAll(in: Workspace.documents)
+                    library.showToast(n == 0 ? "Nessuna cartella con un colore proprio"
+                                             : (n == 1 ? "Colore rimosso da 1 cartella" : "Colori rimossi da \(n) cartelle"))
+                } label: {
+                    Text("Rimuovi i colori delle singole cartelle")
+                }
+                .font(.subheadline.weight(.semibold))
             }
 
             group("Estrazione", "arrow.up.bin.fill") {

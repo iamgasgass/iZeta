@@ -96,6 +96,10 @@ jobs:
           shot shots/5-icone-ereditate.png
           xcrun simctl ui "$UDID" appearance dark
           xcrun simctl terminate "$UDID" $BUNDLE
+          xcrun simctl launch "$UDID" $BUNDLE -gridLayout YES -folderColor gray
+          sleep 12
+          shot shots/5b-cartelle-grigie-scuro.png
+          xcrun simctl terminate "$UDID" $BUNDLE
           xcrun simctl launch "$UDID" $BUNDLE -StartTab 2
           sleep 10
           shot shots/6-strumenti-scuro.png
