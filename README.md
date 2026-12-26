@@ -6,8 +6,8 @@
 
 **Gestore di archivi e file per iPhone e iPad, con interfaccia Liquid Glass nativa.**
 
-Apri, estrai e crea ZIP, RAR, 7Z, TAR e molti altri formati, anche protetti da password,
-e gestisci i tuoi file come nell'app File di iOS.
+Apri ed estrai ZIP, RAR, 7Z, TAR, ZST, CAB, ISO, PKG e molti altri formati, anche protetti da password.
+Crea, modifica e converti archivi, e gestisci i tuoi file come nell'app File di iOS.
 
 [![Platform](https://img.shields.io/badge/platform-iOS%20%7C%20iPadOS-6654E8?logo=apple&logoColor=white)](#requisiti)
 [![iOS](https://img.shields.io/badge/iOS-17.0%2B-6654E8?logo=apple&logoColor=white)](#requisiti)
@@ -55,7 +55,15 @@ e gestisci i tuoi file come nell'app File di iOS.
 - **Apertura senza estrarre**: si naviga nell'archivio a cartelle, con anteprima dei singoli file e apertura degli archivi annidati.
 - **Estrazione** completa o solo degli elementi selezionati, in una nuova cartella o in quella corrente.
 - **Password**: ZIP con **AES-128/192/256** (WinZip AE-1/AE-2) e **ZipCrypto**, RAR (anche con elenco dei file cifrato), 7Z **AES-256** (anche con elenco dei file cifrato).
-- **Creazione** di ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.LZ4 e Apple Archive, con password AES-256 per ZIP e 7Z.
+- **Creazione** di ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, TAR.LZ4 e Apple Archive:
+  - password AES-256 per ZIP e 7Z, con generatore di password;
+  - tre livelli di compressione;
+  - un solo archivio o uno per ogni elemento;
+  - divisione in parti (`.001`, `.002`…).
+- **Modifica degli ZIP** senza estrarli né ricomprimerli: aggiungi file e cartelle, rinomina, elimina, cambia il commento. L'originale viene sostituito solo quando il nuovo archivio è completo.
+- **Conversione** da qualsiasi formato leggibile a uno di quelli creabili, anche per aggiungere, cambiare o togliere la password.
+- **Archivi divisi**: `.001`, `.z01`…`.zip` e RAR multivolume si aprono direttamente. Qualsiasi file si può dividere, e le parti `.001` si riuniscono.
+- **Password ricordate** (facoltativo): vengono provate in automatico anche sugli altri archivi.
 - **Verifica dell'integrità** (CRC e HMAC) e protezione da **zip slip**: nessun file può finire fuori dalla cartella di destinazione.
 - **Nomi dei file** in UTF-8 o in altre codifiche (CP437, Shift-JIS, GBK, Big5, cirillico…), anche a scelta manuale.
 - File di sistema esclusi in automatico durante la compressione (`.DS_Store`, `__MACOSX`…).
@@ -63,7 +71,7 @@ e gestisci i tuoi file come nell'app File di iOS.
 ### Gestione file
 - Vista a **griglia** o a **elenco** come nell'app File, ordinamento, ricerca anche nelle sottocartelle e selezione multipla.
 - Rinomina, duplica, sposta, copia/taglia/incolla, **preferiti**, **recenti** e **Cestino** con recupero per 30 giorni.
-- **Informazioni** sul file, con impronte MD5, SHA-1 e SHA-256.
+- **Informazioni** sul file, con impronte CRC-32, MD5, SHA-1, SHA-256 e SHA-512 e confronto con quella pubblicata da chi distribuisce il file.
 - **Importazione** dall'app File (iCloud Drive, Google Drive, Dropbox, OneDrive, chiavette USB…), da Foto nei formati originali e dagli appunti, oltre a trascinamento e "Apri con iZeta".
 - **Esportazione** verso File e condivisione.
 - I documenti di iZeta compaiono anche nell'app File, in *Sul mio iPhone › iZeta*.
@@ -74,6 +82,7 @@ e gestisci i tuoi file come nell'app File di iOS.
 - **Vista esadecimale** per qualsiasi file.
 
 ### Strumenti
+- **Comandi Rapidi**: azioni *Estrai archivio* e *Crea archivio*, anche con password.
 - **Trasferimento Wi-Fi**: caricamento e download dal browser del computer, con trascinamento; le cartelle si scaricano come ZIP.
 - **Scanner di documenti** in PDF e unione di **foto in PDF**.
 - **Compressione di foto e video** dalla libreria Foto in un archivio ZIP.
@@ -83,25 +92,35 @@ e gestisci i tuoi file come nell'app File di iOS.
 
 | Formato | Estensioni | Apri ed estrai | Crea | Password |
 |---|---|:---:|:---:|:---:|
-| ZIP e derivati | `.zip` `.ipa` `.apk` `.jar` `.epub` `.cbz` `.xpi`, documenti Office e iWork | ✅ | ✅ | AES-128/192/256, ZipCrypto |
+| ZIP e derivati | `.zip` `.zipx` `.ipa` `.apk` `.jar` `.epub` `.cbz` `.xpi`, documenti Office e iWork | ✅ | ✅ | AES-128/192/256, ZipCrypto |
+| Archivi divisi | `.001`, `.z01`…`.zip` | ✅ | ✅ (`.001`) | come l'archivio |
 | RAR 1.5–5 | `.rar`, anche multivolume | ✅ | — | ✅ |
 | 7-Zip | `.7z` | ✅ | ✅ | AES-256, anche nomi cifrati |
 | TAR | `.tar` (ustar, GNU, PAX) | ✅ | ✅ | — |
 | GZip | `.gz` `.tgz` | ✅ | ✅ | — |
 | BZip2 | `.bz2` `.tbz` `.tbz2` | ✅ | ✅ | — |
 | XZ | `.xz` `.txz` | ✅ | ✅ | — |
+| Zstandard | `.zst` `.tzst` | ✅ | ✅ | — |
 | LZ4 | `.lz4` | ✅ | ✅ | — |
 | LZFSE | `.lzfse` | ✅ | ✅ (file singoli) | — |
-| LZMA, Zlib, Brotli, Unix compress | `.lzma` `.zz` `.br` `.Z` | ✅ | — | — |
+| LZMA, LZIP, Zlib, Brotli, Unix compress | `.lzma` `.lz` `.zz` `.br` `.Z` | ✅ | — | — |
 | Apple Archive | `.aar` `.yaa` | ✅ | ✅ | — |
 | ISO 9660 (Joliet, Rock Ridge) | `.iso` | ✅ | — | — |
-| CPIO | `.cpio` | ✅ | — | — |
+| CPIO | `.cpio` `.cpgz` | ✅ | — | — |
+| Cabinet | `.cab` `.msu` (MSZIP, LZX) | ✅ | — | — |
+| LHA | `.lha` `.lzh` | ✅ | — | — |
+| Pacchetti macOS | `.pkg` `.xip` `.xar`, Payload PBZX | ✅ | — | — |
+| RPM | `.rpm` | ✅ | — | — |
+| WARC | `.warc` | ✅ | — | — |
+| Autoestraenti | `.exe` `.run` con ZIP, 7Z, RAR o CAB | ✅ | — | come l'archivio |
 | AR, DEB, IPK | `.a` `.ar` `.deb` `.udeb` `.ipk` | ✅ | — | — |
 
 **Dettagli dei metodi di compressione:**
-- **ZIP:** Deflate, Store, BZip2 e LZMA, con Zip64, commenti e archivi autoestraenti.
+- **ZIP:** Store, Deflate, Deflate64, BZip2, LZMA, Zstandard, XZ e PPMd, con Zip64 e commenti.
 - **7Z:** LZMA, LZMA2, PPMd, BZip2 e Deflate, con filtri BCJ, BCJ2, ARM64 e Delta e archivi solidi.
 - **Flussi compressi:** si riconosce in automatico l'eventuale TAR o CPIO contenuto.
+
+**Limiti:** i CAB divisi in più dischi e le voci cifrate dentro CAB e LHA non sono supportati.
 
 > La licenza UnRAR consente di estrarre gli archivi RAR, non di crearli.
 
@@ -172,11 +191,13 @@ Il file `iZeta.xcodeproj` e l'`Info.plist` sono generati da `project.yml` e non 
 | Workflow | Cosa verifica |
 |---|---|
 | [**Engine Tests**](.github/workflows/engine-tests.yml) | motore archivi e icone, su macOS (dettagli sotto) |
-| [**UI Check**](.github/workflows/ui-check.yml) | avvia l'app nel simulatore con file di esempio e salva le schermate di elenco, griglia, tema scuro, Strumenti e Impostazioni |
+| [**UI Check**](.github/workflows/ui-check.yml) | avvia l'app nel simulatore con file di esempio e salva le schermate di elenco, griglia, tema scuro, contenuto di un archivio, foglio Comprimi, Strumenti e Impostazioni |
 
 **Engine Tests** compila in un pacchetto Swift i sorgenti di `Sources/iZeta/Archive`, più il riconoscimento e la composizione delle icone, ed esegue:
 - **7z cifrati** creati sia da iZeta sia da 7-Zip (`7zz`): password mancante o errata, password Unicode ed emoji, estrazione byte per byte, test di integrità e archivi danneggiati;
 - **ZIP** creati da Finder, Info-ZIP, Python e 7-Zip (anche AES), con struttura delle cartelle e protezione zip slip;
+- **altri formati:** CAB, LHA, RPM, WARC, XAR, PBZX, ZST, LZIP, Zip64 e tutti i metodi ZIP su archivi prodotti da altri programmi, anche con dati danneggiati;
+- **creazione e modifica:** livelli di compressione, parti, conversione e modifica di ZIP creati da iZeta, dal Finder e da Info-ZIP, ricontrollati con `unzip`;
 - **icone:** confronto con le icone reali dell'app File di iPhone.
 
 In locale, su macOS con Xcode:
@@ -193,14 +214,16 @@ iZeta/
 ├── project.yml                 configurazione XcodeGen (target, pacchetti, Info.plist)
 ├── Sources/iZeta/
 │   ├── App/                    avvio, schede, stato condiviso, impostazioni
-│   ├── Archive/                motore archivi: ZIP (lettura/scrittura, AES, ZipCrypto), TAR, creazione
-│   │   ├── Readers/            RAR, 7Z, ISO, CPIO, AR, Apple Archive, TAR, flussi singoli
-│   │   └── Compression/        GZip/XZ/LZFSE/Brotli/Zlib in streaming, LZW (.Z)
+│   ├── Archive/                motore archivi: ZIP (lettura, scrittura, modifica, AES), TAR, creazione, parti, conversione
+│   │   ├── Readers/            RAR, 7Z, ISO, CPIO, AR, XAR, Apple Archive, TAR, flussi singoli, libarchive
+│   │   └── Compression/        codec in streaming, LZW (.Z)
 │   ├── Files/                  percorsi, operazioni sui file, tipi e icone dei file
 │   ├── Services/               server per il trasferimento Wi-Fi
 │   ├── Views/                  interfaccia SwiftUI Liquid Glass
 │   └── Resources/              Assets (icona dell'app, cartella, colori)
-├── Packages/PLzmaSDK/          PLzmaSDK 1.6.2 incluso, con correzione per le password Unicode
+├── Packages/
+│   ├── PLzmaSDK/               PLzmaSDK 1.6.2 incluso, con correzione per le password Unicode
+│   └── ArchiveCodecs/          libarchive, liblzma, Zstandard e Deflate64
 ├── Tests/Engine/               test del motore archivi e delle icone (Swift Package)
 ├── docs/                       icona e schermate del README
 ├── tools/icon/                 script che generano l'icona e la cartella (Pillow)
@@ -221,8 +244,12 @@ iZeta lavora sui file del dispositivo e usa la rete solo per il trasferimento Wi
 
 | Pacchetto | Versione | Uso | Licenza |
 |---|---|---|---|
-| [SWCompression](https://github.com/tsolomko/SWCompression) | 4.9.1 | BZip2, LZMA, LZ4, TAR e altri formati | MIT |
+| [SWCompression](https://github.com/tsolomko/SWCompression) | 4.9.1 | LZ4, Zlib e metodi 7Z | MIT |
 | [UnrarKit](https://github.com/abbeycode/UnrarKit) | 2.11.0-beta2 | archivi RAR (include il codice UnRAR) | BSD 2-Clause + licenza UnRAR |
 | [PLzmaSDK](https://github.com/OlehKulykov/PLzmaSDK) | 1.6.2 (incluso, con correzioni) | archivi 7Z e AES-256 (LZMA SDK di Igor Pavlov) | MIT; LZMA SDK di pubblico dominio |
+| [libarchive](https://github.com/libarchive/libarchive) | 3.8.12 (inclusa, solo lettura) | CAB, LHA, RPM, WARC, PPMd negli ZIP | BSD 2-Clause |
+| [XZ Utils](https://github.com/tukaani-project/xz) | 5.8.5 (inclusa, liblzma) | XZ, LZMA, LZIP | 0BSD |
+| [Zstandard](https://github.com/facebook/zstd) | 1.6.0 (inclusa) | ZST | BSD 3-Clause |
+| [zlib](https://github.com/madler/zlib) `infback9` | 1.4 (inclusa) | Deflate64 | zlib |
 
-Le modifiche a PLzmaSDK sono descritte in [`Packages/PLzmaSDK/PATCHES.md`](Packages/PLzmaSDK/PATCHES.md).
+Le modifiche ai sorgenti inclusi sono descritte in [`Packages/PLzmaSDK/PATCHES.md`](Packages/PLzmaSDK/PATCHES.md) e [`Packages/ArchiveCodecs/README.md`](Packages/ArchiveCodecs/README.md).

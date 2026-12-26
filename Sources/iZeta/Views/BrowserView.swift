@@ -45,6 +45,13 @@ struct BrowserView: View {
             .onChange(of: settings.sortAscending) { _, _ in reload() }
             .onChange(of: settings.showHiddenFiles) { _, _ in reload() }
             .refreshable { reload() }
+            #if DEBUG
+            .onAppear {
+                if isRoot && ProcessInfo.processInfo.arguments.contains("-ShowCompress") {
+                    sheet = .compress([folder.appendingPathComponent("Progetti"), folder.appendingPathComponent("Leggimi.txt")], into: folder)
+                }
+            }
+            #endif
             .fileSheets($sheet)
             .fileImporter(isPresented: $importing, allowedContentTypes: [.item, .folder], allowsMultipleSelection: true) { result in
                 importFiles(result)

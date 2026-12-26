@@ -18,5 +18,5 @@ I testi delle licenze sono in `LICENSES/`.
 - `config.h` di libarchive e liblzma scritti a mano per iOS e macOS.
 - libarchive: solo i file necessari alla lettura. `iz_archive_stubs.c` sostituisce i filtri che
   avviano programmi esterni, non consentiti su iOS.
-- `infback9.c`: funzioni di allocazione locali al posto di `zcalloc`/`zcfree`, che la zlib di
+- `infback9.h` include `zlib.h`; `infback9.c`: funzioni di allocazione locali al posto di `zcalloc`/`zcfree`, che la zlib di
   sistema non esporta.

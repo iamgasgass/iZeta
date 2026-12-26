@@ -107,6 +107,13 @@ jobs:
           xcrun simctl launch "$UDID" $BUNDLE -StartTab 3
           sleep 10
           shot shots/7-impostazioni-scuro.png
+          xcrun simctl ui "$UDID" appearance light
+          for v in "8-archivio:-OpenFile Esempio.zip" "9-comprimi:-ShowCompress"; do
+            xcrun simctl terminate "$UDID" $BUNDLE
+            xcrun simctl launch "$UDID" $BUNDLE -gridLayout NO ${v#*:}
+            sleep 10
+            shot "shots/${v%%:*}.png"
+          done
 
       - name: Schermate nel log (per chi non può scaricare gli artifact)
         if: always()

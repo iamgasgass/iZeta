@@ -16,6 +16,8 @@
  * zlib.h must be included before this header file.
  */
 
+#include <zlib.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif

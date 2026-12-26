@@ -1,0 +1,4 @@
+module CInflate64 {
+    header "infback9.h"
+    export *
+}
