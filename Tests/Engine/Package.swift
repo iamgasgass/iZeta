@@ -10,10 +10,12 @@ let package = Package(
         .package(url: "https://github.com/tsolomko/SWCompression", exact: "4.9.1"),
         .package(url: "https://github.com/abbeycode/UnrarKit", exact: "2.11.0-beta2"),
         .package(path: "../../Packages/PLzmaSDK"),
+        .package(path: "../../Packages/ArchiveCodecs"),
     ],
     targets: [
         .target(name: "Engine",
-                dependencies: ["SWCompression", "UnrarKit", .product(name: "PLzmaSDK", package: "PLzmaSDK")],
+                dependencies: ["SWCompression", "UnrarKit", .product(name: "PLzmaSDK", package: "PLzmaSDK"),
+                               .product(name: "IZCodecs", package: "ArchiveCodecs")],
                 path: "Sources/Engine"),
         .testTarget(name: "EngineTests", dependencies: ["Engine"], path: "Tests/EngineTests",
                     resources: [.copy("Fixtures")]),

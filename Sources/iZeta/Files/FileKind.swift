@@ -99,3 +99,14 @@ enum FileKind: String, CaseIterable {
     /// Visualizzatori interni con modifica (gli altri usano Quick Look).
     var isEditableText: Bool { [.text, .code, .markdown, .json, .csv, .plist].contains(self) }
 }
+
+extension ArchiveService {
+    /// Come `isArchive`, ma guarda anche il contenuto dei file senza estensione nota
+    /// (per esempio "Payload" nei pacchetti .pkg o "Content" negli .xip).
+    static func isArchiveContent(_ url: URL) -> Bool {
+        if isArchive(url) { return true }
+        guard url.pathExtension.isEmpty || FileKind.of(url) == .other, let format = ArchiveFormat.sniff(url) else { return false }
+        // firme di uno o due byte: troppo poco per decidere senza l'estensione
+        return ![.zlib, .lzma, .unixCompress].contains(format)
+    }
+}

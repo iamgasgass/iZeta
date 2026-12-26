@@ -8,8 +8,8 @@ final class ZipArchiveReader: ArchiveReader {
 
     var comment: String? { zip.comment.isEmpty ? nil : zip.comment }
 
-    init(url: URL, encoding: String.Encoding? = nil) throws {
-        zip = try ZipReader(url: url, legacyEncoding: encoding)
+    init(url: URL, encoding: String.Encoding? = nil, partStarts: [UInt64]? = nil) throws {
+        zip = try ZipReader(url: url, legacyEncoding: encoding, partStarts: partStarts)
         var list: [ArchiveEntry] = []
         var seen = Set<String>()
         for (i, r) in zip.entries.enumerated() {
@@ -31,6 +31,9 @@ final class ZipArchiveReader: ArchiveReader {
     }
 
     func checkPassword(_ password: String) -> Bool { zip.checkPassword(password) }
+
+    /// Voce originale della directory centrale (per la modifica dell'archivio).
+    func record(for entry: ArchiveEntry) -> ZipEntryRecord? { records[entry.id] }
 
     func read(_ entry: ArchiveEntry, password: String?, progress: ArchiveProgress, sink: (Data) throws -> Void) throws {
         guard let r = records[entry.id] else { return }

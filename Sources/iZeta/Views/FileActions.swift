@@ -10,6 +10,8 @@ enum FileSheet: Identifiable {
     case share([URL])
     case export([URL])
     case rename(URL)
+    case convert(URL, password: String?)
+    case split(URL)
 
     var id: String {
         switch self {
@@ -20,6 +22,8 @@ enum FileSheet: Identifiable {
         case .share(let u): return "s" + u.map(\.path).joined()
         case .export(let u): return "x" + u.map(\.path).joined()
         case .rename(let u): return "r" + u.path
+        case .convert(let u, _): return "v" + u.path
+        case .split(let u): return "p" + u.path
         }
     }
 }
@@ -36,6 +40,9 @@ extension View {
             case .share(let urls): ShareSheet(items: urls).presentationDetents([.medium, .large])
             case .export(let urls): ExportPicker(urls: urls)
             case .rename(let url): RenameSheet(url: url)
+            case .convert(let url, let password):
+                CompressSheet(sources: [url], destinationFolder: url.deletingLastPathComponent(), converting: true, sourcePassword: password)
+            case .split(let url): SplitSheet(url: url).presentationDetents([.medium, .large])
             }
         }
     }
@@ -59,39 +66,68 @@ enum Extraction {
     /// "Estrai qui": senza domande se l'archivio non è protetto; altrimenti apre il foglio.
     @MainActor
     static func quick(_ archive: URL, library: LibraryStore, settings: AppSettings, sheet: Binding<FileSheet?>) {
+        Task {
+            if await run(archive, library: library, settings: settings) {
+                sheet.wrappedValue = .extract(archive, into: archive.deletingLastPathComponent())
+            }
+        }
+    }
+
+    /// Più archivi, uno dopo l'altro. Quelli protetti da una password sconosciuta si estraggono singolarmente.
+    @MainActor
+    static func many(_ archives: [URL], library: LibraryStore, settings: AppSettings) {
+        Task {
+            var locked: [String] = []
+            for a in archives {
+                if await run(a, library: library, settings: settings) { locked.append(a.lastPathComponent) }
+            }
+            if !locked.isEmpty {
+                library.errorMessage = "Serve la password per: \(locked.joined(separator: ", ")). Estraili uno alla volta."
+            }
+        }
+    }
+
+    /// Sposta nel Cestino un archivio, con tutte le sue parti se è diviso.
+    static func trash(_ archive: URL) {
+        let parts = (try? Volumes.series(for: archive))?.parts ?? [archive]
+        for p in parts { try? FileOps.moveToTrash(p) }
+    }
+
+    /// Estrae accanto all'archivio. Restituisce vero se serve la password.
+    @MainActor
+    private static func run(_ archive: URL, library: LibraryStore, settings: AppSettings) async -> Bool {
         let parent = archive.deletingLastPathComponent()
-        let remembered = settings.rememberPasswords ? PasswordVault.load(for: archive) : nil
+        let remembered = settings.rememberPasswords ? PasswordVault.candidates(for: archive) : []
         let overwrite = settings.overwrite
         let intoFolder = settings.extractIntoFolder
         let deleteAfter = settings.deleteArchiveAfterExtract
         let hideJunk = settings.hideMacJunkInArchives
-        Task {
-            var needsSheet = false
-            let ok = await library.run("Estrazione di \(archive.lastPathComponent)", symbol: "arrow.up.bin.fill") { progress in
-                let reader: ArchiveReader
-                do {
-                    reader = try ArchiveService.open(archive, password: remembered, progress: progress)
-                } catch ArchiveError.passwordRequired {
-                    needsSheet = true
-                    return nil
-                }
-                if reader.needsPassword && !(remembered.map { reader.checkPassword($0) } ?? false) {
-                    needsSheet = true
-                    return nil
-                }
-                let (dest, strip) = plan(reader: reader, archive: archive, parent: parent, intoFolder: intoFolder)
-                let selected = hideJunk ? reader.entries.filter { !ArchiveCreator.isJunkPath($0.path) } : nil
-                let r = try ArchiveService.extract(reader, entries: selected, to: dest, password: remembered,
-                                                   overwrite: overwrite, stripPrefix: strip, progress: progress)
-                if deleteAfter && r.failures.isEmpty { try? FileOps.moveToTrash(archive) }
-                if !r.failures.isEmpty {
-                    let first = r.failures.prefix(3).map { "\($0.0): \($0.1)" }.joined(separator: "\n")
-                    throw ArchiveError.io(r.summary + ":\n" + first)
-                }
-                return r.summary
+        var needsSheet = false
+        let ok = await library.run("Estrazione di \(archive.lastPathComponent)", symbol: "arrow.up.bin.fill") { progress in
+            let reader: ArchiveReader
+            let password: String?
+            do {
+                (reader, password) = try ArchiveService.open(archive, tryingPasswords: remembered, progress: progress)
+            } catch ArchiveError.passwordRequired {
+                needsSheet = true
+                return nil
             }
-            if ok && needsSheet { sheet.wrappedValue = .extract(archive, into: parent) }
+            if reader.needsPassword && password == nil {
+                needsSheet = true
+                return nil
+            }
+            let (dest, strip) = plan(reader: reader, archive: archive, parent: parent, intoFolder: intoFolder)
+            let selected = hideJunk ? reader.entries.filter { !ArchiveCreator.isJunkPath($0.path) } : nil
+            let r = try ArchiveService.extract(reader, entries: selected, to: dest, password: password,
+                                               overwrite: overwrite, stripPrefix: strip, progress: progress)
+            if deleteAfter && r.failures.isEmpty { trash(archive) }
+            if !r.failures.isEmpty {
+                let first = r.failures.prefix(3).map { "\($0.0): \($0.1)" }.joined(separator: "\n")
+                throw ArchiveError.io(r.summary + ":\n" + first)
+            }
+            return r.summary
         }
+        return ok && needsSheet
     }
 }
 
@@ -114,12 +150,21 @@ struct FileContextMenu: View {
                 Button { sheet = .extract(item.url, into: folder) } label: {
                     Label("Estrai in…", systemImage: "arrow.up.bin.fill")
                 }
+                Button { sheet = .convert(item.url, password: nil) } label: {
+                    Label("Converti in…", systemImage: "arrow.triangle.2.circlepath")
+                }
+                if Volumes.isPart(item.url) {
+                    Button { joinParts(item.url, library: library) } label: { Label("Unisci le parti", systemImage: "arrow.triangle.merge") }
+                }
             }
         }
         Section {
             Button { sheet = .compress([item.url], into: folder) } label: { Label("Comprimi…", systemImage: "archivebox") }
             Button { sheet = .share([item.url]) } label: { Label("Condividi", systemImage: "square.and.arrow.up") }
             Button { sheet = .export([item.url]) } label: { Label("Salva in File…", systemImage: "folder.badge.plus") }
+            if !item.isDirectory && item.size > 1_000_000 && !Volumes.isPart(item.url) {
+                Button { sheet = .split(item.url) } label: { Label("Dividi in parti…", systemImage: "square.split.2x1") }
+            }
         }
         Section {
             Button { sheet = .rename(item.url) } label: { Label("Rinomina", systemImage: "pencil") }
@@ -151,6 +196,19 @@ struct FileContextMenu: View {
             }
         }
         Button(role: .destructive, action: onDelete) { Label("Elimina", systemImage: "trash") }
+    }
+}
+
+/// Ricompone il file originale dalle parti ".001", ".002"…
+@MainActor
+func joinParts(_ url: URL, library: LibraryStore) {
+    Task {
+        _ = await library.run("Unione di \(url.deletingPathExtension().lastPathComponent)", symbol: "arrow.triangle.merge") { progress in
+            guard let series = try Volumes.series(for: url), !series.isSplitZip else { throw ArchiveError.io("Parti non trovate.") }
+            let dst = FileOps.uniqueURL(url.deletingLastPathComponent().appendingPathComponent(series.joinedName))
+            try Volumes.join(series.parts, to: dst, progress: progress)
+            return "Creato \(dst.lastPathComponent) da \(series.parts.count) parti"
+        }
     }
 }
 

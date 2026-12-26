@@ -9,6 +9,7 @@ struct FileViewer: View {
     var forceQuickLook = false
     @State private var mode: Mode = .auto
     @State private var sheet: FileSheet?
+    @State private var asArchive = false
     @Environment(LibraryStore.self) private var library
 
     enum Mode: String, CaseIterable, Identifiable {
@@ -30,6 +31,9 @@ struct FileViewer: View {
                         Picker("Vista", selection: $mode) {
                             ForEach(Mode.allCases) { Text($0.label).tag($0) }
                         }
+                        if ArchiveFormat.detect(url) != nil || ["exe", "run", "sfx"].contains(url.pathExtension.lowercased()) {
+                            Button { asArchive = true } label: { Label("Apri come archivio", systemImage: "archivebox") }
+                        }
                         Button { sheet = .share([url]) } label: { Label("Condividi", systemImage: "square.and.arrow.up") }
                         Button { sheet = .export([url]) } label: { Label("Salva in File…", systemImage: "folder.badge.plus") }
                         if !inLibrary {
@@ -45,6 +49,7 @@ struct FileViewer: View {
                 }
             }
             .fileSheets($sheet)
+            .navigationDestination(isPresented: $asArchive) { ArchiveView(url: url) }
             .onAppear { if inLibrary { library.noteOpened(url) } }
     }
 

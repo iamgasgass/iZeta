@@ -20,6 +20,9 @@ packages:
   # la correzione delle password Unicode (vedi Packages/PLzmaSDK/PATCHES.md).
   PLzmaSDK:
     path: Packages/PLzmaSDK
+  # Zstandard, XZ/LZMA/LZIP, Deflate64, CAB, LHA, RPM, WARC: librerie C (vedi Packages/ArchiveCodecs/README.md).
+  ArchiveCodecs:
+    path: Packages/ArchiveCodecs
 
 settings:
   base:
@@ -51,6 +54,8 @@ targets:
       - package: UnrarKit
       - package: PLzmaSDK
         product: PLzmaSDK
+      - package: ArchiveCodecs
+        product: IZCodecs
     info:
       path: Sources/iZeta/Resources/Info.plist
       properties:

@@ -30,7 +30,8 @@ final class StreamReader: ArchiveReader {
         let ext = url.pathExtension.lowercased()
         let base = url.deletingPathExtension().lastPathComponent
         switch ext {
-        case "tgz", "taz", "tbz", "tbz2", "tb2", "txz", "tlz": return base + ".tar"
+        case "tgz", "taz", "tbz", "tbz2", "tb2", "txz", "tlz", "tzst": return base + ".tar"
+        case "cpgz": return base + ".cpio"
         case "svgz": return base + ".svg"
         default: return base.isEmpty ? url.lastPathComponent + ".out" : base
         }

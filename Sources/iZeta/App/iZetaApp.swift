@@ -120,7 +120,15 @@ struct RootView: View {
         } message: {
             Text(library.errorMessage ?? "")
         }
-        .onAppear { AppAppearance.apply(appearance) }
+        .onAppear {
+            AppAppearance.apply(appearance)
+            #if DEBUG
+            let args = ProcessInfo.processInfo.arguments
+            if let i = args.firstIndex(of: "-OpenFile"), i + 1 < args.count {
+                library.pendingOpen = Workspace.documents.appendingPathComponent(args[i + 1])
+            }
+            #endif
+        }
         .onChange(of: appearance) { _, v in AppAppearance.apply(v) }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background && settings.biometricLock { locked = true }
@@ -158,7 +166,7 @@ struct DestinationView: View {
         let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
         if isDir {
             BrowserView(folder: url)
-        } else if ArchiveService.isArchive(url) {
+        } else if ArchiveService.isArchiveContent(url) {
             ArchiveView(url: url)
         } else {
             FileViewer(url: url)

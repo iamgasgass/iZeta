@@ -29,17 +29,19 @@ final class ZipWriter {
 
     private let handle: FileHandle
     private let method: Method
+    private let level: CompressionLevel
     private let password: String?
     private let encryption: Encryption
     private var central: [Central] = []
     private var names = Set<String>()
     private let chunk = 1 << 20
 
-    init(url: URL, method: Method = .deflate, password: String? = nil, encryption: Encryption = .aes256) throws {
+    init(url: URL, method: Method = .deflate, level: CompressionLevel = .normal, password: String? = nil, encryption: Encryption = .aes256) throws {
         FileManager.default.createFile(atPath: url.path, contents: nil)
         guard let h = try? FileHandle(forUpdating: url) else { throw ArchiveError.io("impossibile creare \(url.lastPathComponent)") }
         handle = h
         self.method = method
+        self.level = level
         self.password = (password?.isEmpty ?? true) ? nil : password
         self.encryption = encryption
     }
@@ -84,11 +86,16 @@ final class ZipWriter {
         }
     }
 
-    func addData(_ data: Data, name: String, modified: Date = Date()) throws {
+    /// Collegamento simbolico: la destinazione è il contenuto della voce, come fa Info-ZIP.
+    func addSymlink(name: String, target: String, modified: Date = Date()) throws {
+        try addData(Data(target.utf8), name: name, modified: modified, mode: 0o120755)
+    }
+
+    func addData(_ data: Data, name: String, modified: Date = Date(), mode: UInt16 = 0o100644) throws {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try data.write(to: tmp)
         defer { try? FileManager.default.removeItem(at: tmp) }
-        try addEntry(name: name, size: UInt64(data.count), modified: modified, mode: 0o100644, progress: nil, onBytes: nil) {
+        try addEntry(name: name, size: UInt64(data.count), modified: modified, mode: mode, progress: nil, onBytes: nil) {
             try FileHandle(forReadingFrom: tmp)
         }
     }
@@ -144,7 +151,9 @@ final class ZipWriter {
             }
 
             var runningCRC = CRC32()
-            let deflater = chosen == .deflate ? try DeflateStream(.compress) : nil
+            let native = chosen == .deflate && level != .normal
+                ? try NativeCodec(.deflateEncode, level: level.pick(1, 6, 9)) : nil
+            let deflater = chosen == .deflate && native == nil ? try DeflateStream(.compress) : nil
             func put(_ data: Data) throws {
                 guard !data.isEmpty else { return }
                 var out = data
@@ -157,9 +166,16 @@ final class ZipWriter {
             while let block = try h.read(upToCount: chunk), !block.isEmpty {
                 try progress?.check()
                 runningCRC.update(block)
-                if let df = deflater { try put(try df.process(block)) } else { try put(block) }
+                if let native {
+                    try native.process(block) { try put($0) }
+                } else if let df = deflater {
+                    try put(try df.process(block))
+                } else {
+                    try put(block)
+                }
                 if attempt == 0 { onBytes?(block.count) }
             }
+            if let native { try native.process(Data(), final: true) { try put($0) } }
             if let df = deflater { try put(try df.process(Data(), final: true)) }
             if let a = aes { try handle.write(contentsOf: Data(a.authCode())) }
 
@@ -249,8 +265,15 @@ final class ZipWriter {
         }
         try handle.write(contentsOf: cd.data)
         let cdEnd = try handle.offset()
-        let cdSize = cdEnd - cdStart
-        let count = UInt64(central.count)
+        try handle.write(contentsOf: Self.endRecords(count: UInt64(central.count), cdStart: cdStart, cdSize: cdEnd - cdStart,
+                                                     comment: Data(comment.utf8)))
+        try handle.synchronize()
+        try handle.close()
+    }
+
+    /// Record di chiusura dell'archivio (Zip64 se serve). La directory centrale va da `cdStart` a `cdStart + cdSize`.
+    static func endRecords(count: UInt64, cdStart: UInt64, cdSize: UInt64, comment: Data) -> Data {
+        let cdEnd = cdStart + cdSize
         let needs64 = count >= 0xFFFF || cdSize >= 0xFFFF_FFFF || cdStart >= 0xFFFF_FFFF
         var w = ByteWriter()
         if needs64 {
@@ -258,13 +281,11 @@ final class ZipWriter {
             w.u64(count); w.u64(count); w.u64(cdSize); w.u64(cdStart)
             w.u32(0x07064b50); w.u32(0); w.u64(cdEnd); w.u32(1)
         }
-        let c = Data(comment.utf8.prefix(0xFFFF))
+        let c = Data(comment.prefix(0xFFFF))
         w.u32(0x06054b50); w.u16(0); w.u16(0)
         w.u16(needs64 ? 0xFFFF : UInt16(count)); w.u16(needs64 ? 0xFFFF : UInt16(count))
         w.u32(needs64 ? 0xFFFF_FFFF : UInt32(cdSize)); w.u32(needs64 ? 0xFFFF_FFFF : UInt32(cdStart))
         w.u16(UInt16(c.count)); w.bytes(c)
-        try handle.write(contentsOf: w.data)
-        try handle.synchronize()
-        try handle.close()
+        return w.data
     }
 }

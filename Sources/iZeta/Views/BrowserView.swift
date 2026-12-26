@@ -176,7 +176,7 @@ struct BrowserView: View {
 
     private var welcome: some View {
         GlassHeroCard(eyebrow: "ARCHIVI E FILE", title: "Benvenuto in iZeta",
-                      subtitle: "ZIP · RAR · 7Z · TAR · GZ · BZ2 · XZ · ISO e altro")
+                      subtitle: "ZIP · RAR · 7Z · TAR · GZ · XZ · ZST · ISO · CAB e altri 20 formati")
     }
 
     private var quickImport: some View {
@@ -408,7 +408,7 @@ struct BrowserView: View {
     private func extractMany(_ archives: [URL]) {
         selecting = false
         selection.removeAll()
-        for a in archives { Extraction.quick(a, library: library, settings: settings, sheet: $sheet) }
+        Extraction.many(archives, library: library, settings: settings)
     }
 }
 

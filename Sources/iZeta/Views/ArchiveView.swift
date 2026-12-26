@@ -11,6 +11,12 @@ final class ArchiveSession {
     var needsHeaderPassword = false
     var encoding: String.Encoding?
     var hideJunk = true
+    var sort: AppSettings.SortOrder = .name { didSet { children = [:] } }
+    var ascending = true { didSet { children = [:] } }
+    /// Gli ZIP della libreria si modificano sul posto, senza ricomprimere.
+    private(set) var editable = false
+    /// Password ricordate da provare all'apertura.
+    var candidates: [String] = []
     private var children: [String: [ArchiveEntry]] = [:]
 
     init(url: URL) { self.url = url }
@@ -19,16 +25,16 @@ final class ArchiveSession {
         error = nil
         let u = url, enc = encoding
         do {
-            let r = try await Task.detached { try ArchiveService.open(u, password: password, encoding: enc) }.value
+            let tries = password.map { [$0] } ?? candidates
+            let (r, found) = try await Task.detached { try ArchiveService.open(u, tryingPasswords: tries, encoding: enc) }.value
             reader = r
+            editable = ZipEditor.canEdit(r, at: u) && FileOps.isInside(u, Workspace.documents)
             children = [:]
             needsHeaderPassword = false
-            if let password { self.password = password }
+            if let found { self.password = found }
         } catch ArchiveError.passwordRequired {
             needsHeaderPassword = true
-        } catch ArchiveError.wrongPassword {
-            needsHeaderPassword = true
-            self.error = "Password errata."
+            if password != nil { self.error = "Password errata." }
         } catch {
             self.error = error.localizedDescription
         }
@@ -58,8 +64,20 @@ final class ArchiveSession {
                 files.append(e)
             }
         }
-        let sortedDirs = dirs.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        let sortedFiles = files.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let up = ascending
+        func byName(_ a: ArchiveEntry, _ b: ArchiveEntry) -> Bool { a.name.localizedStandardCompare(b.name) == .orderedAscending }
+        let sortedDirs = dirs.values.sorted { sort == .name && !up ? byName($1, $0) : byName($0, $1) }
+        let sortedFiles = files.sorted { x, y in
+            let (a, b) = up ? (x, y) : (y, x)
+            switch sort {
+            case .name: return byName(a, b)
+            case .date: return a.modified == b.modified ? byName(a, b) : (a.modified ?? .distantPast) < (b.modified ?? .distantPast)
+            case .size: return a.size == b.size ? byName(a, b) : a.size < b.size
+            case .kind:
+                let (ka, kb) = ((a.name as NSString).pathExtension.lowercased(), (b.name as NSString).pathExtension.lowercased())
+                return ka == kb ? byName(a, b) : ka < kb
+            }
+        }
         let all = sortedDirs + sortedFiles
         children[folder] = all
         return all
@@ -129,9 +147,8 @@ struct ArchiveView: View {
             library.noteOpened(url)
             guard session.reader == nil else { return }
             session.hideJunk = settings.hideMacJunkInArchives
-            let saved = PasswordVault.load(for: url)
-            await session.load(password: saved)
-            if let saved, let r = session.reader, r.needsPassword, r.checkPassword(saved) { session.password = saved }
+            session.candidates = settings.rememberPasswords ? PasswordVault.candidates(for: url) : []
+            await session.load()
         }
     }
 }
@@ -139,6 +156,14 @@ struct ArchiveView: View {
 private struct ArchivePasswordGate: View {
     let session: ArchiveSession
     @State private var password = ""
+    @Environment(AppSettings.self) private var settings
+
+    private func unlock() {
+        Task {
+            await session.load(password: password)
+            if session.reader != nil && settings.rememberPasswords { PasswordVault.save(password, for: session.url) }
+        }
+    }
 
     var body: some View {
         GlassScreen {
@@ -148,10 +173,10 @@ private struct ArchivePasswordGate: View {
             GlassTextFieldSurface {
                 SecureField("Password", text: $password)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .onSubmit { Task { await session.load(password: password) } }
+                    .onSubmit(unlock)
             }
             if let e = session.error { GlassErrorText(message: e) }
-            Button("Apri") { Task { await session.load(password: password) } }
+            Button("Apri", action: unlock)
                 .buttonStyle(LiquidGlassButtonStyle(prominent: true))
                 .disabled(password.isEmpty)
         }
@@ -176,6 +201,15 @@ struct ArchiveFolderView: View {
     @State private var pendingEntry: ArchiveEntry?
     @State private var passwordInput = ""
     @State private var testResult: String?
+    @State private var adding = false
+    @State private var creatingFolder = false
+    @State private var renaming: ArchiveEntry?
+    @State private var editingComment = false
+    @State private var textInput = ""
+    @State private var deleting: [String]?
+    @State private var afterUnlock: (() -> Void)?
+
+    private var editable: Bool { session.editable }
 
     private var items: [ArchiveEntry] {
         if !query.isEmpty, let r = session.reader {
@@ -213,12 +247,17 @@ struct ArchiveFolderView: View {
                     session.password = passwordInput
                     if settings.rememberPasswords { PasswordVault.save(passwordInput, for: session.url) }
                     if let e = pendingEntry { open(e) }
+                    pendingEntry = nil
+                    afterUnlock?()
+                    afterUnlock = nil
                 } else {
                     library.errorMessage = ArchiveError.wrongPassword.localizedDescription
                 }
             }
             Button("Annulla", role: .cancel) {}
-        } message: { Text("Questo file è cifrato.") }
+        } message: { Text("L'archivio è cifrato.") }
+        .modifier(ArchiveEditing(adding: $adding, creatingFolder: $creatingFolder, renaming: $renaming, editingComment: $editingComment,
+                                 text: $textInput, deleting: $deleting, add: addFiles, apply: edit, folder: folder))
         .alert("Verifica integrità", isPresented: Binding(get: { testResult != nil }, set: { if !$0 { testResult = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(testResult ?? "") }
@@ -226,11 +265,18 @@ struct ArchiveFolderView: View {
 
     private var summary: some View {
         let r = session.reader!
-        let packed = (try? session.url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        let files = (try? Volumes.series(for: session.url))?.parts ?? [session.url]
+        let packed = files.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
         let total = max(0, r.totalSize)
         let ratio = total > 0 ? max(0, 100 - Int(Double(packed) / Double(total) * 100)) : 0
         var format = r.format.displayName
-        if let w = r as? WrappedReader { format = "\(w.innerFormat.displayName) + \(w.outer.displayName)" }
+        if let w = r as? WrappedReader {
+            if w.parts > 1 {
+                format = "\(w.outer.displayName) · \(w.parts) parti"
+            } else {
+                format = "\(w.innerFormat.displayName) + \(w.outer.displayName)"
+            }
+        }
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
                 FileThumbnail(url: session.url, kind: .archive, size: 52)
@@ -300,6 +346,51 @@ struct ArchiveFolderView: View {
             Button { open(e) } label: { Label("Apri", systemImage: "eye") }
             Button { Task { await share(e) } } label: { Label("Condividi", systemImage: "square.and.arrow.up") }
         }
+        if editable {
+            Button { textInput = e.name; renaming = e } label: { Label("Rinomina", systemImage: "pencil") }
+            Button(role: .destructive) { deleting = [e.path] } label: { Label("Elimina dall'archivio", systemImage: "trash") }
+        }
+    }
+
+    /// Applica una modifica all'archivio e rilegge l'elenco.
+    private func edit(_ change: ZipEditor.Change, _ done: String) {
+        let url = session.url, encoding = session.encoding
+        Task {
+            _ = await library.run("Modifica di \(url.lastPathComponent)", symbol: "pencil") { progress in
+                try ZipEditor.apply(change, to: url, encoding: encoding, progress: progress)
+                return done
+            }
+            await session.load(password: session.password)
+        }
+    }
+
+    /// Aggiunge file dall'app File nella cartella corrente dell'archivio.
+    private func addFiles(_ urls: [URL]) {
+        // in un archivio cifrato anche i nuovi file si cifrano con la stessa password
+        if session.reader?.needsPassword == true && session.password == nil {
+            pendingEntry = nil
+            passwordInput = ""
+            afterUnlock = { addFiles(urls) }
+            askPassword = true
+            return
+        }
+        var options = CreateOptions()
+        options.password = session.reader?.needsPassword == true ? session.password ?? "" : ""
+        options.encryption = settings.defaultEncryption
+        options.level = settings.defaultLevel
+        options.excludeSystemFiles = settings.excludeSystemFiles
+        let url = session.url, encoding = session.encoding, target = folder
+        Task {
+            _ = await library.run("Aggiunta a \(url.lastPathComponent)", symbol: "plus.rectangle.on.folder.fill") { progress in
+                let staging = Workspace.temp.appendingPathComponent("aggiunta-\(UUID().uuidString)", isDirectory: true)
+                try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+                defer { try? FileManager.default.removeItem(at: staging) }
+                let copies = try urls.map { try FileOps.importExternal($0, into: staging) }
+                try ZipEditor.apply(.add(sources: copies, folder: target, options: options), to: url, encoding: encoding, progress: progress)
+                return copies.count == 1 ? "Aggiunto \(copies[0].lastPathComponent)" : "Aggiunti \(copies.count) elementi"
+            }
+            await session.load(password: session.password)
+        }
     }
 
     private func detail(_ e: ArchiveEntry) -> String {
@@ -318,6 +409,7 @@ struct ArchiveFolderView: View {
     private func open(_ e: ArchiveEntry) {
         if e.isEncrypted && session.password == nil {
             pendingEntry = e
+            afterUnlock = nil
             passwordInput = ""
             askPassword = true
             return
@@ -349,12 +441,30 @@ struct ArchiveFolderView: View {
                 Button { sheet = .extract(session.url, into: session.url.deletingLastPathComponent()) } label: {
                     Label("Estrai tutto…", systemImage: "arrow.up.bin.fill")
                 }
+                if editable {
+                    Section("Modifica") {
+                        Button { adding = true } label: { Label("Aggiungi file…", systemImage: "doc.badge.plus") }
+                        Button { textInput = "Nuova cartella"; creatingFolder = true } label: { Label("Nuova cartella", systemImage: "folder.badge.plus") }
+                        Button { textInput = session.reader?.comment ?? ""; editingComment = true } label: {
+                            Label("Commento…", systemImage: "text.bubble")
+                        }
+                    }
+                }
+                Menu {
+                    Picker("Ordina per", selection: $session.sort) {
+                        ForEach(AppSettings.SortOrder.allCases) { Label($0.label, systemImage: $0.symbol).tag($0) }
+                    }
+                    Toggle("Crescente", isOn: $session.ascending)
+                } label: { Label("Ordina", systemImage: "arrow.up.arrow.down") }
+                Button { sheet = .convert(session.url, password: session.password) } label: {
+                    Label("Converti in…", systemImage: "arrow.triangle.2.circlepath")
+                }
                 Button(action: runTest) { Label("Verifica integrità", systemImage: "checkmark.shield") }
                 Button { sheet = .share([session.url]) } label: { Label("Condividi archivio", systemImage: "square.and.arrow.up") }
                 Button { session.hideJunk.toggle(); Task { await session.load(password: session.password) } } label: {
                     Label(session.hideJunk ? "Mostra file di sistema" : "Nascondi file di sistema", systemImage: "eye")
                 }
-                if session.reader?.format == .zip {
+                if let f = session.reader?.format, [.zip, .cab, .lha].contains(f) {
                     Menu {
                         ForEach(EncodingChoice.all, id: \.name) { choice in
                             Button(choice.name) {
@@ -382,6 +492,18 @@ struct ArchiveFolderView: View {
                 } label: { Label("Estrai (\(selection.count))", systemImage: "arrow.up.bin.fill") }
                 .buttonStyle(LiquidGlassButtonStyle(prominent: true))
                 .disabled(selection.isEmpty)
+                if editable {
+                    Button {
+                        let ids = selection
+                        deleting = items.filter { ids.contains($0.id) }.map(\.path)
+                        selecting = false
+                        selection.removeAll()
+                    } label: { Image(systemName: "trash") }
+                    .accessibilityLabel("Elimina dall'archivio")
+                    .buttonStyle(LiquidGlassButtonStyle())
+                    .frame(width: 64)
+                    .disabled(selection.isEmpty)
+                }
             }
             .padding(.horizontal, 18).padding(.bottom, 8)
         } else if folder.isEmpty {
@@ -395,7 +517,13 @@ struct ArchiveFolderView: View {
 
     private func runTest() {
         guard let reader = session.reader else { return }
-        if reader.needsPassword && session.password == nil { askPassword = true; pendingEntry = nil; return }
+        if reader.needsPassword && session.password == nil {
+            pendingEntry = nil
+            passwordInput = ""
+            afterUnlock = { runTest() }
+            askPassword = true
+            return
+        }
         let pw = session.password
         Task {
             var message = ""
@@ -408,6 +536,59 @@ struct ArchiveFolderView: View {
             }
             if !message.isEmpty { testResult = message }
         }
+    }
+}
+
+/// Finestre per modificare uno ZIP: aggiunta, nuova cartella, nome, commento, eliminazione.
+private struct ArchiveEditing: ViewModifier {
+    @Binding var adding: Bool
+    @Binding var creatingFolder: Bool
+    @Binding var renaming: ArchiveEntry?
+    @Binding var editingComment: Bool
+    @Binding var text: String
+    @Binding var deleting: [String]?
+    let add: @MainActor ([URL]) -> Void
+    let apply: @MainActor (ZipEditor.Change, String) -> Void
+    let folder: String
+
+    private var cleanName: String { text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "/", with: "-") }
+    private func path(_ parent: String, _ name: String) -> String { parent.isEmpty ? name : parent + "/" + name }
+
+    func body(content: Content) -> some View {
+        content
+            .fileImporter(isPresented: $adding, allowedContentTypes: [.item, .folder], allowsMultipleSelection: true) { result in
+                if case .success(let urls) = result, !urls.isEmpty { add(urls) }
+            }
+            .alert("Nuova cartella", isPresented: $creatingFolder) {
+                TextField("Nome", text: $text)
+                Button("Crea") { if !cleanName.isEmpty { apply(.newFolder(path: path(folder, cleanName)), "Creata «\(cleanName)»") } }
+                Button("Annulla", role: .cancel) {}
+            }
+            .alert("Rinomina", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { e in
+                TextField("Nome", text: $text).textInputAutocapitalization(.never).autocorrectionDisabled()
+                Button("Rinomina") {
+                    if !cleanName.isEmpty && cleanName != e.name {
+                        apply(.rename(from: e.path, to: path(e.parentPath, cleanName)), "Rinominato in «\(cleanName)»")
+                    }
+                }
+                Button("Annulla", role: .cancel) {}
+            }
+            .alert("Commento dell'archivio", isPresented: $editingComment) {
+                TextField("Commento", text: $text)
+                Button("Salva") { apply(.comment(text), "Commento aggiornato") }
+                Button("Annulla", role: .cancel) {}
+            }
+            .confirmationDialog(deleteTitle, isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                                titleVisibility: .visible, presenting: deleting) { paths in
+                Button("Elimina dall'archivio", role: .destructive) {
+                    apply(.delete(paths: paths), paths.count == 1 ? "Eliminato" : "Eliminati \(paths.count) elementi")
+                }
+            } message: { _ in Text("L'operazione non si può annullare.") }
+    }
+
+    private var deleteTitle: String {
+        guard let deleting else { return "" }
+        return deleting.count == 1 ? "Eliminare «\((deleting[0] as NSString).lastPathComponent)»?" : "Eliminare \(deleting.count) elementi?"
     }
 }
 

@@ -32,7 +32,17 @@ final class ArchiveProgress: @unchecked Sendable {
 
     var fraction: Double { lock.withLock { _fraction } }
     var current: String { lock.withLock { _current } }
-    var isCancelled: Bool { lock.withLock { _cancelled } }
+    var isCancelled: Bool { lock.withLock { _cancelled } || (parent?.isCancelled ?? false) }
+    /// Operazione più ampia di cui questa è una parte: ne segue l'annullamento.
+    private var parent: ArchiveProgress?
+
+    /// Avanzamento di una fase che occupa l'intervallo indicato dell'operazione intera.
+    func portion(_ from: Double, _ to: Double) -> ArchiveProgress {
+        let p = ArchiveProgress()
+        p.parent = self
+        p.onUpdate = { [weak self] f, name in self?.update(from + f * (to - from), name) }
+        return p
+    }
 
     func cancel() { lock.withLock { _cancelled = true } }
 

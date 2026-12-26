@@ -54,6 +54,10 @@ struct SettingsView: View {
                     ForEach(CreateFormat.allCases.filter { !$0.singleFileOnly }) { Text($0.label).tag($0) }
                 }
                 .tint(Color.izetaAccent)
+                Picker("Livello di compressione", selection: $s.defaultLevel) {
+                    ForEach(CompressionLevel.allCases) { Text($0.label).tag($0) }
+                }
+                .tint(Color.izetaAccent)
                 Toggle("ZIP senza compressione (più veloce)", isOn: $s.storeOnly)
                 Picker("Cifratura ZIP", selection: $s.defaultEncryption) {
                     ForEach(ZipWriter.Encryption.allCases) { Text($0.label).tag($0) }
@@ -89,7 +93,7 @@ struct SettingsView: View {
             group("Informazioni", "info.circle.fill") {
                 Text("I file si trovano anche nell'app File, in «Sul mio iPhone › iZeta». Per aprire un archivio da un'altra app usa «Condividi › iZeta» o «Apri con».")
                     .font(.footnote).foregroundStyle(.secondary)
-                Text("Componenti open source: SWCompression (MIT), UnrarKit (BSD) con UnRAR di Alexander Roshal (licenza UnRAR).")
+                Text("Componenti open source: SWCompression (MIT), UnrarKit (BSD) con UnRAR di Alexander Roshal (licenza UnRAR), PLzmaSDK (MIT) con LZMA SDK di Igor Pavlov, libarchive (BSD), Zstandard (BSD), XZ Utils (0BSD), zlib.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }

@@ -4,7 +4,7 @@ import System
 
 /// Formati in cui iZeta sa creare archivi.
 enum CreateFormat: String, CaseIterable, Identifiable, Codable {
-    case zip, sevenZip, tar, tarGz, tarBz2, tarXz, tarLz4, appleArchive, gzip, bzip2, xz, lz4, lzfse
+    case zip, sevenZip, tar, tarGz, tarBz2, tarXz, tarZst, tarLz4, appleArchive, gzip, bzip2, xz, zstd, lz4, lzfse
 
     var id: String { rawValue }
 
@@ -16,11 +16,13 @@ enum CreateFormat: String, CaseIterable, Identifiable, Codable {
         case .tarGz: return "TAR.GZ"
         case .tarBz2: return "TAR.BZ2"
         case .tarXz: return "TAR.XZ"
+        case .tarZst: return "TAR.ZST"
         case .tarLz4: return "TAR.LZ4"
         case .appleArchive: return "Apple Archive"
         case .gzip: return "GZip (file singolo)"
         case .bzip2: return "BZip2 (file singolo)"
         case .xz: return "XZ (file singolo)"
+        case .zstd: return "Zstandard (file singolo)"
         case .lz4: return "LZ4 (file singolo)"
         case .lzfse: return "LZFSE (file singolo)"
         }
@@ -34,11 +36,13 @@ enum CreateFormat: String, CaseIterable, Identifiable, Codable {
         case .tarGz: return "tar.gz"
         case .tarBz2: return "tar.bz2"
         case .tarXz: return "tar.xz"
+        case .tarZst: return "tar.zst"
         case .tarLz4: return "tar.lz4"
         case .appleArchive: return "aar"
         case .gzip: return "gz"
         case .bzip2: return "bz2"
         case .xz: return "xz"
+        case .zstd: return "zst"
         case .lz4: return "lz4"
         case .lzfse: return "lzfse"
         }
@@ -52,21 +56,29 @@ enum CreateFormat: String, CaseIterable, Identifiable, Codable {
         case .tarGz: return "Standard su Linux e macOS, veloce."
         case .tarBz2: return "Compressione più forte di GZip, più lenta."
         case .tarXz: return "Massima compressione (LZMA2)."
+        case .tarZst: return "Zstandard: vicino a XZ, ma molto più veloce. Usato da Linux recenti."
         case .tarLz4: return "Velocissimo, compressione leggera."
         case .appleArchive: return "Formato nativo Apple con LZFSE."
         default: return "Comprime un solo file."
         }
     }
 
-    var singleFileOnly: Bool { [.gzip, .bzip2, .xz, .lz4, .lzfse].contains(self) }
+    var singleFileOnly: Bool { [.gzip, .bzip2, .xz, .zstd, .lz4, .lzfse].contains(self) }
     var supportsPassword: Bool { self == .zip || self == .sevenZip }
-    var supportsLevel: Bool { self == .zip }
+    /// Formati con livello di compressione regolabile.
+    var supportsLevel: Bool {
+        switch self {
+        case .zip, .sevenZip, .tarGz, .tarBz2, .tarXz, .tarZst, .gzip, .bzip2, .xz, .zstd: return true
+        default: return false
+        }
+    }
 
     var streamFormat: ArchiveFormat? {
         switch self {
         case .tarGz, .gzip: return .gzip
         case .tarBz2, .bzip2: return .bzip2
         case .tarXz, .xz: return .xz
+        case .tarZst, .zstd: return .zstd
         case .tarLz4, .lz4: return .lz4
         case .lzfse: return .lzfse
         default: return nil
@@ -82,8 +94,9 @@ struct CreateOptions {
     /// Esclude .DS_Store, __MACOSX, ._*, Thumbs.db
     var excludeSystemFiles = true
     var comment = ""
-    /// 7z: livello LZMA2 da 1 (veloce) a 9 (massimo).
-    var sevenZipLevel: UInt8 = 5
+    var level: CompressionLevel = .normal
+    /// Divide l'archivio in parti ".001", ".002"… di questa dimensione (0 = file unico).
+    var volumeSize: Int64 = 0
     /// 7z con password: cifra anche l'elenco dei file (senza password non si vedono nemmeno i nomi).
     var encryptFileNames = true
 }
@@ -135,6 +148,23 @@ enum ArchiveCreator {
         return items
     }
 
+    /// Crea l'archivio e, se richiesto, lo divide in parti. Restituisce i file prodotti.
+    @discardableResult
+    static func createVolumes(from sources: [URL], to destination: URL, options: CreateOptions, progress: ArchiveProgress) throws -> [URL] {
+        guard options.volumeSize > 0 else {
+            try create(from: sources, to: destination, options: options, progress: progress)
+            return [destination]
+        }
+        guard !FileManager.default.fileExists(atPath: destination.path + ".001") else {
+            throw ArchiveError.io("Esiste già «\(destination.lastPathComponent).001».")
+        }
+        try create(from: sources, to: destination, options: options, progress: progress.portion(0, 0.8))
+        let size = ((try? FileManager.default.attributesOfItem(atPath: destination.path))?[.size] as? NSNumber)?.int64Value ?? 0
+        guard size > options.volumeSize else { return [destination] }
+        defer { try? FileManager.default.removeItem(at: destination) }
+        return try Volumes.split(destination, partSize: options.volumeSize, progress: progress.portion(0.8, 1))
+    }
+
     /// Crea l'archivio in `destination` (percorso completo con estensione).
     static func create(from sources: [URL], to destination: URL, options: CreateOptions, progress: ArchiveProgress) throws {
         do {
@@ -152,7 +182,7 @@ enum ArchiveCreator {
             let items = collect(sources, options: options)
             let total = Double(max(1, items.reduce(Int64(0)) { $0 + $1.size }))
             var done: Int64 = 0
-            let w = try ZipWriter(url: destination, method: options.method,
+            let w = try ZipWriter(url: destination, method: options.method, level: options.level,
                                   password: options.password.isEmpty ? nil : options.password, encryption: options.encryption)
             for it in items {
                 try progress.check()
@@ -161,7 +191,9 @@ enum ArchiveCreator {
                 if it.isDirectory {
                     try w.addDirectory(name: it.name, modified: mtime)
                 } else if it.isSymlink {
-                    continue
+                    if let target = try? fm.destinationOfSymbolicLink(atPath: it.url.path) {
+                        try w.addSymlink(name: it.name, target: target, modified: mtime)
+                    }
                 } else {
                     try w.addFile(at: it.url, name: it.name, progress: progress) { n in
                         done += Int64(n)
@@ -178,11 +210,11 @@ enum ArchiveCreator {
             guard !entries.isEmpty else { throw ArchiveError.io("non c'è niente da comprimere") }
             try SevenZipEngine.create(destination, entries: entries,
                                       password: options.password.isEmpty ? nil : options.password,
-                                      encryptNames: options.encryptFileNames, level: options.sevenZipLevel,
+                                      encryptNames: options.encryptFileNames, level: UInt8(options.level.pick(1, 5, 9)),
                                       solid: true, progress: progress)
             progress.update(1)
 
-        case .tar, .tarGz, .tarBz2, .tarXz, .tarLz4:
+        case .tar, .tarGz, .tarBz2, .tarXz, .tarZst, .tarLz4:
             let tarURL = options.format == .tar ? destination : Workspace.temp.appendingPathComponent(UUID().uuidString + ".tar")
             defer { if tarURL != destination { try? fm.removeItem(at: tarURL) } }
             let items = collect(sources, options: options)
@@ -205,9 +237,7 @@ enum ArchiveCreator {
             }
             try w.finish()
             if let sf = options.format.streamFormat {
-                let sub = ArchiveProgress()
-                sub.onUpdate = { f, _ in progress.update(0.5 + f / 2) }
-                try StreamCodecs.compress(sf, from: tarURL, to: destination, progress: sub)
+                try StreamCodecs.compress(sf, from: tarURL, to: destination, level: options.level, progress: progress.portion(0.5, 1))
             }
 
         case .appleArchive:
@@ -244,11 +274,11 @@ enum ArchiveCreator {
             try encode.writeDirectoryContents(archiveFrom: FilePath(root.path), keySet: keys)
             progress.update(1)
 
-        case .gzip, .bzip2, .xz, .lz4, .lzfse:
+        case .gzip, .bzip2, .xz, .zstd, .lz4, .lzfse:
             guard sources.count == 1, (try? sources[0].resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory != true else {
                 throw ArchiveError.unsupported("questo formato comprime un solo file: usa TAR.\(options.format.fileExtension.uppercased()) per cartelle")
             }
-            try StreamCodecs.compress(options.format.streamFormat!, from: sources[0], to: destination, progress: progress)
+            try StreamCodecs.compress(options.format.streamFormat!, from: sources[0], to: destination, level: options.level, progress: progress)
         }
     }
 }

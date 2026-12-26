@@ -2,8 +2,31 @@ import Foundation
 import Compression
 import SWCompression
 
+/// Quanto comprimere: più lento e più piccolo, o viceversa.
+enum CompressionLevel: String, CaseIterable, Identifiable, Codable {
+    case fast, normal, best
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .fast: return "Veloce"
+        case .normal: return "Normale"
+        case .best: return "Massima"
+        }
+    }
+
+    /// Il valore corrispondente nella scala di un codec.
+    func pick(_ fast: Int, _ normal: Int, _ best: Int) -> Int {
+        switch self {
+        case .fast: return fast
+        case .normal: return normal
+        case .best: return best
+        }
+    }
+}
+
 /// Decompressione dei flussi a file singolo.
-/// GZip, XZ, LZFSE, Brotli e Zlib in streaming (framework Compression); BZip2, LZMA, LZ4 in memoria (SWCompression).
+/// GZip, LZFSE e Brotli con il framework Compression; XZ, LZMA, LZIP, BZip2 e Zstandard con le librerie
+/// C incluse, sempre in streaming; LZ4 e Zlib in memoria (SWCompression).
 enum StreamCodecs {
     /// Decomprime `src` in `dst`. Restituisce il nome originale memorizzato nel flusso, se presente.
     @discardableResult
@@ -16,18 +39,8 @@ enum StreamCodecs {
         switch format {
         case .gzip:
             return try gunzip(input, out: out, progress: progress, total: total)
-        case .xz:
-            do {
-                try appleStream(input, algorithm: COMPRESSION_LZMA, out: out, progress: progress, total: total)
-            } catch ArchiveError.cancelled {
-                throw ArchiveError.cancelled
-            } catch {
-                // filtri non gestiti dal framework (es. BCJ): ripiego su SWCompression
-                try out.truncate(atOffset: 0)
-                try out.seek(toOffset: 0)
-                let d = try XZArchive.splitUnarchive(archive: try Data(contentsOf: src, options: .mappedIfSafe))
-                for part in d { try out.write(contentsOf: part) }
-            }
+        case .xz, .lzma, .lzip:
+            try native(input, .lzmaDecode, out: out, progress: progress, total: total)
         case .lzfse:
             try appleStream(input, algorithm: COMPRESSION_LZFSE, out: out, progress: progress, total: total)
         case .brotli:
@@ -36,10 +49,11 @@ enum StreamCodecs {
             let d = try Data(contentsOf: src, options: .mappedIfSafe)
             try out.write(contentsOf: try ZlibArchive.unarchive(archive: d))
         case .bzip2:
-            let d = try Data(contentsOf: src, options: .mappedIfSafe)
-            for part in try BZip2.multiDecompress(data: d) { try out.write(contentsOf: part) }
-        case .lzma:
-            try out.write(contentsOf: try LZMA.decompress(data: try Data(contentsOf: src, options: .mappedIfSafe)))
+            try native(input, .bzip2Decode, out: out, progress: progress, total: total)
+        case .zstd:
+            try native(input, .zstdDecode, out: out, progress: progress, total: total)
+        case .pbzx:
+            try pbzx(input, out: out, progress: progress, total: total)
         case .lz4:
             for part in try LZ4.multiDecompress(data: try Data(contentsOf: src, options: .mappedIfSafe)) {
                 try out.write(contentsOf: part)
@@ -51,6 +65,43 @@ enum StreamCodecs {
         }
         progress.update(1)
         return nil
+    }
+
+    /// Codec C incluso, in streaming.
+    private static func native(_ input: RandomAccessFile, _ kind: NativeCodec.Kind, level: Int = 0, out: FileHandle,
+                               progress: ArchiveProgress, total: Double) throws {
+        let codec = try NativeCodec(kind, level: level)
+        try input.handle.seek(toOffset: 0)
+        var read: UInt64 = 0
+        while !codec.finished {
+            try progress.check()
+            let d = try input.handle.read(upToCount: 1 << 20) ?? Data()
+            read += UInt64(d.count)
+            try codec.process(d, final: d.isEmpty || read >= input.size) { try out.write(contentsOf: $0) }
+            progress.update(Double(read) / total)
+            if d.isEmpty { break }
+        }
+    }
+
+    /// PBZX (Payload dei .pkg, Content dei .xip): blocchi XZ o non compressi con intestazione big-endian.
+    private static func pbzx(_ input: RandomAccessFile, out: FileHandle, progress: ArchiveProgress, total: Double) throws {
+        func big(_ at: UInt64) throws -> UInt64 { [UInt8](try input.read(at: at, count: 8)).reduce(0) { $0 << 8 | UInt64($1) } }
+        guard input.size >= 12, try input.read(at: 0, count: 4) == Data("pbzx".utf8) else { throw ArchiveError.corrupted("firma PBZX mancante") }
+        var pos: UInt64 = 12
+        while pos + 16 <= input.size {
+            try progress.check()
+            let plain = try big(pos), stored = try big(pos + 8)
+            pos += 16
+            guard stored <= input.size - pos, stored <= 1 << 30 else { throw ArchiveError.corrupted("blocco PBZX fuori dal file") }
+            let block = try input.read(at: pos, count: Int(stored))
+            pos += stored
+            if plain == stored {
+                try out.write(contentsOf: block)
+            } else {
+                try NativeCodec(.lzmaDecode).process(block, final: true) { try out.write(contentsOf: $0) }
+            }
+            progress.update(Double(pos) / total)
+        }
     }
 
     private static func appleStream(_ input: RandomAccessFile, algorithm: compression_algorithm, out: FileHandle,
@@ -93,7 +144,7 @@ enum StreamCodecs {
             var off = 10
             if flags & 4 != 0 {
                 guard try fill(off + 2) else { throw ArchiveError.corrupted("GZip troncato") }
-                off += 2 + Int(pending[pending.startIndex + off]) | Int(pending[pending.startIndex + off + 1]) << 8
+                off += 2 + (Int(pending[pending.startIndex + off]) | Int(pending[pending.startIndex + off + 1]) << 8)
             }
             func skipZ(_ capture: Bool) throws -> String? {
                 var bytes: [UInt8] = []
@@ -141,7 +192,8 @@ enum StreamCodecs {
 
     // MARK: Compressione
 
-    static func compress(_ format: ArchiveFormat, from src: URL, to dst: URL, progress: ArchiveProgress) throws {
+    static func compress(_ format: ArchiveFormat, from src: URL, to dst: URL, level: CompressionLevel = .normal,
+                         progress: ArchiveProgress) throws {
         FileManager.default.createFile(atPath: dst.path, contents: nil)
         guard let out = try? FileHandle(forWritingTo: dst) else { throw ArchiveError.io("impossibile scrivere \(dst.lastPathComponent)") }
         defer { try? out.close() }
@@ -155,7 +207,7 @@ enum StreamCodecs {
             w.bytes([0, 3])
             w.bytes(Data(src.lastPathComponent.utf8)); w.u8(0)
             try out.write(contentsOf: w.data)
-            let codec = try DeflateStream(.compress)
+            let codec = try NativeCodec(.deflateEncode, level: level.pick(1, 6, 9))
             var crc = CRC32()
             var read: UInt64 = 0
             try input.handle.seek(toOffset: 0)
@@ -163,15 +215,20 @@ enum StreamCodecs {
                 try progress.check()
                 crc.update(d)
                 read += UInt64(d.count)
-                try out.write(contentsOf: try codec.process(d))
+                try codec.process(d) { try out.write(contentsOf: $0) }
                 progress.update(Double(read) / total)
             }
-            try out.write(contentsOf: try codec.process(Data(), final: true))
+            try codec.process(Data(), final: true) { try out.write(contentsOf: $0) }
             var t = ByteWriter()
             t.u32(crc.value); t.u32(UInt32(truncatingIfNeeded: read))
             try out.write(contentsOf: t.data)
-        case .xz, .lzfse:
-            let codec = try DeflateStream(.compress, algorithm: format == .xz ? COMPRESSION_LZMA : COMPRESSION_LZFSE)
+        case .xz:
+            // oltre il livello 7 la codifica richiede troppa memoria per un telefono
+            try native(input, .xzEncode, level: level.pick(1, 6, 7), out: out, progress: progress, total: total)
+        case .zstd:
+            try native(input, .zstdEncode, level: level.pick(1, 6, 19), out: out, progress: progress, total: total)
+        case .lzfse:
+            let codec = try DeflateStream(.compress, algorithm: COMPRESSION_LZFSE)
             var read: UInt64 = 0
             try input.handle.seek(toOffset: 0)
             while let d = try input.handle.read(upToCount: 1 << 20), !d.isEmpty {
@@ -182,7 +239,7 @@ enum StreamCodecs {
             }
             try out.write(contentsOf: try codec.process(Data(), final: true))
         case .bzip2:
-            try out.write(contentsOf: BZip2.compress(data: try Data(contentsOf: src, options: .mappedIfSafe)))
+            try native(input, .bzip2Encode, level: level.pick(1, 9, 9), out: out, progress: progress, total: total)
         case .lz4:
             try out.write(contentsOf: LZ4.compress(data: try Data(contentsOf: src, options: .mappedIfSafe)))
         case .zlib:

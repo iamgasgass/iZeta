@@ -1,0 +1,61 @@
+/* Configurazione di liblzma scritta a mano per iZeta (piattaforme Apple; Linux per le prove). */
+#ifndef IZETA_LIBLZMA_CONFIG_H
+#define IZETA_LIBLZMA_CONFIG_H
+
+#if !defined(__APPLE__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE 1
+#endif
+#define ASSUME_RAM 128
+#ifndef NDEBUG
+#define NDEBUG 1
+#endif
+#define PACKAGE_BUGREPORT "xz@tukaani.org"
+#define PACKAGE_NAME "XZ Utils"
+#define PACKAGE_URL "https://tukaani.org/xz/"
+#define MYTHREAD_POSIX 1
+#define TUKLIB_SYMBOL_PREFIX lzma_
+#define TUKLIB_CPUCORES_SYSCONF 1
+#define TUKLIB_PHYSMEM_SYSCONF 1
+#define TUKLIB_FAST_UNALIGNED_ACCESS 1
+#define HAVE_VISIBILITY 0
+#define HAVE_INTTYPES_H 1
+#define HAVE_STDBOOL_H 1
+#define HAVE_STDINT_H 1
+#define HAVE__BOOL 1
+#define HAVE___BUILTIN_ASSUME_ALIGNED 1
+#define HAVE___BUILTIN_BSWAPXX 1
+#define HAVE_CHECK_CRC32 1
+#define HAVE_CHECK_CRC64 1
+#define HAVE_CHECK_SHA256 1
+#define HAVE_DECODERS 1
+#define HAVE_ENCODERS 1
+#define HAVE_LZIP_DECODER 1
+#define HAVE_DECODER_ARM 1
+#define HAVE_ENCODER_ARM 1
+#define HAVE_DECODER_ARM64 1
+#define HAVE_ENCODER_ARM64 1
+#define HAVE_DECODER_ARMTHUMB 1
+#define HAVE_ENCODER_ARMTHUMB 1
+#define HAVE_DECODER_DELTA 1
+#define HAVE_ENCODER_DELTA 1
+#define HAVE_DECODER_IA64 1
+#define HAVE_ENCODER_IA64 1
+#define HAVE_DECODER_LZMA1 1
+#define HAVE_ENCODER_LZMA1 1
+#define HAVE_DECODER_LZMA2 1
+#define HAVE_ENCODER_LZMA2 1
+#define HAVE_DECODER_POWERPC 1
+#define HAVE_ENCODER_POWERPC 1
+#define HAVE_DECODER_RISCV 1
+#define HAVE_ENCODER_RISCV 1
+#define HAVE_DECODER_SPARC 1
+#define HAVE_ENCODER_SPARC 1
+#define HAVE_DECODER_X86 1
+#define HAVE_ENCODER_X86 1
+#define HAVE_MF_BT2 1
+#define HAVE_MF_BT3 1
+#define HAVE_MF_BT4 1
+#define HAVE_MF_HC3 1
+#define HAVE_MF_HC4 1
+
+#endif

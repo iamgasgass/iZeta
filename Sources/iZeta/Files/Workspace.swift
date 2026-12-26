@@ -78,7 +78,7 @@ enum FileOps {
     /// Separa nome ed estensione riconoscendo le doppie (".tar.gz").
     static func splitName(_ name: String) -> (String, String) {
         let lower = name.lowercased()
-        for double in ["tar.gz", "tar.bz2", "tar.xz", "tar.lz4", "tar.lzma", "tar.z", "tar.br", "tar.zst"] where lower.hasSuffix("." + double) {
+        for double in ["tar.gz", "tar.bz2", "tar.xz", "tar.lz4", "tar.lzma", "tar.z", "tar.br", "tar.zst", "tar.lz", "tar.lzfse"] where lower.hasSuffix("." + double) {
             return (String(name.dropLast(double.count + 1)), String(name.suffix(double.count)))
         }
         let ns = name as NSString
@@ -86,7 +86,14 @@ enum FileOps {
         return (ns.deletingPathExtension, ns.pathExtension)
     }
 
-    static func archiveBaseName(_ url: URL) -> String { splitName(url.lastPathComponent).0 }
+    /// Nome dell'archivio senza estensioni, anche per le parti ("foto.7z.001", "film.part1.rar" → "foto", "film").
+    static func archiveBaseName(_ url: URL) -> String {
+        if Volumes.isPart(url) { return splitName(url.deletingPathExtension().lastPathComponent).0 }
+        let base = splitName(url.lastPathComponent).0
+        guard url.pathExtension.lowercased() == "rar",
+              let r = base.range(of: #"\.part\d+$"#, options: [.regularExpression, .caseInsensitive]) else { return base }
+        return String(base[..<r.lowerBound])
+    }
 
     /// Percorso canonico confrontabile. Su iOS la stessa cartella può arrivare come
     /// "/private/var/…" o "/var/…" a seconda dell'API che ha prodotto l'URL: si risolve la parte

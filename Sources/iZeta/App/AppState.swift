@@ -13,6 +13,7 @@ final class AppSettings {
     var deleteArchiveAfterExtract: Bool { didSet { d.set(deleteArchiveAfterExtract, forKey: "deleteAfterExtract") } }
     var openFolderAfterExtract: Bool { didSet { d.set(openFolderAfterExtract, forKey: "openAfterExtract") } }
     var defaultFormat: CreateFormat { didSet { d.set(defaultFormat.rawValue, forKey: "defaultFormat") } }
+    var defaultLevel: CompressionLevel { didSet { d.set(defaultLevel.rawValue, forKey: "compressionLevel") } }
     var storeOnly: Bool { didSet { d.set(storeOnly, forKey: "storeOnly") } }
     var defaultEncryption: ZipWriter.Encryption { didSet { d.set(defaultEncryption.rawValue, forKey: "encryption") } }
     var excludeSystemFiles: Bool { didSet { d.set(excludeSystemFiles, forKey: "excludeJunk") } }
@@ -55,6 +56,7 @@ final class AppSettings {
         deleteArchiveAfterExtract = d.bool(forKey: "deleteAfterExtract")
         openFolderAfterExtract = d.bool(forKey: "openAfterExtract")
         defaultFormat = CreateFormat(rawValue: d.string(forKey: "defaultFormat") ?? "") ?? .zip
+        defaultLevel = CompressionLevel(rawValue: d.string(forKey: "compressionLevel") ?? "") ?? .normal
         storeOnly = d.bool(forKey: "storeOnly")
         defaultEncryption = ZipWriter.Encryption(rawValue: d.string(forKey: "encryption") ?? "") ?? .aes256
         excludeSystemFiles = d.bool(forKey: "excludeJunk")
@@ -216,12 +218,30 @@ enum PasswordVault {
         SecItemAdd(add as CFDictionary, nil)
     }
 
-    static func load(for url: URL) -> String? {
+    static func load(for url: URL) -> String? { load(account: Workspace.relativePath(url)) }
+
+    private static func load(account: String) -> String? {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                kSecAttrAccount as String: Workspace.relativePath(url), kSecReturnData as String: true]
+                                kSecAttrAccount as String: account, kSecReturnData as String: true]
         var out: CFTypeRef?
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
         return String(data: d, encoding: .utf8)
+    }
+
+    /// Le password da provare su un archivio: prima la sua, poi tutte le altre ricordate.
+    static func candidates(for url: URL) -> [String] {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                kSecMatchLimit as String: kSecMatchLimitAll, kSecReturnAttributes as String: true]
+        var out: CFTypeRef?
+        var list = load(for: url).map { [$0] } ?? []
+        // per il portachiavi i valori non si possono chiedere insieme all'elenco completo: uno alla volta
+        if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let items = out as? [[String: Any]] {
+            for item in items {
+                guard let account = item[kSecAttrAccount as String] as? String else { continue }
+                if let p = load(account: account), !list.contains(p) { list.append(p) }
+            }
+        }
+        return list
     }
 
     static func removeAll() {

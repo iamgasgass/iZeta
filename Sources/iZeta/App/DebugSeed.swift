@@ -23,6 +23,12 @@ enum DebugSeed {
         try? Data("{\"a\": 1}".utf8).write(to: docs.appendingPathComponent("dati.json"))
         try? Data("a,b\n1,2\n".utf8).write(to: docs.appendingPathComponent("tabella.csv"))
         try? Data([0x50, 0x4B, 0x05, 0x06] + [UInt8](repeating: 0, count: 18)).write(to: docs.appendingPathComponent("Archivio.zip"))
+        // archivio vero, per la schermata del contenuto
+        var o = CreateOptions()
+        o.comment = "Archivio di esempio"
+        try? ArchiveCreator.create(from: [docs.appendingPathComponent("Progetti"), docs.appendingPathComponent("Leggimi.txt"),
+                                          docs.appendingPathComponent("dati.json")],
+                                   to: docs.appendingPathComponent("Esempio.zip"), options: o, progress: ArchiveProgress())
         try? Data([0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0, 4] + [UInt8](repeating: 0, count: 24)).write(to: docs.appendingPathComponent("Backup.7z"))
         try? Data(repeating: 0, count: 64).write(to: docs.appendingPathComponent("brano.mp3"))
         try? Data("[Interface]\n".utf8).write(to: docs.appendingPathComponent("Loopback.conf"))

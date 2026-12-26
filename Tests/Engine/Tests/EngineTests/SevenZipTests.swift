@@ -35,7 +35,7 @@ final class SevenZipTests: XCTestCase {
         o.format = .sevenZip
         o.password = password ?? ""
         o.encryptFileNames = encryptNames
-        o.sevenZipLevel = 5
+        o.level = .normal
         try ArchiveCreator.create(from: [source], to: dst, options: o, progress: ArchiveProgress())
         return dst
     }
