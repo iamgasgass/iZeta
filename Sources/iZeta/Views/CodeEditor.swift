@@ -426,6 +426,7 @@ struct TextFileEditor: View {
         .toolbar {
             if model.isDirty { ToolbarItem(placement: .topBarLeading) { UnsavedBackButton(save: { save() }) } }
         }
+        .preference(key: UnsavedChanges.self, value: model.isDirty)
         .task(id: url) { load(as: nil) }
     }
 
@@ -534,6 +535,12 @@ enum AtomicWrite {
         try d.write(to: url, options: .atomic)
         if let mode { try? FileManager.default.setAttributes([.posixPermissions: NSNumber(value: mode.mode)], ofItemAtPath: url.path) }
     }
+}
+
+/// Segnala al contenitore che ci sono modifiche: finché non sono salvate la vista non si può cambiare.
+struct UnsavedChanges: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 /// "Indietro" quando ci sono modifiche da salvare.

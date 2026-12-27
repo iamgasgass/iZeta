@@ -22,6 +22,7 @@ struct PlistEditorView: View {
     @State private var model: PlistModel?
     @State private var failure: String?
     @State private var asText = false
+    @State private var textDirty = false
     @Environment(LibraryStore.self) private var library
 
     var body: some View {
@@ -40,7 +41,7 @@ struct PlistEditorView: View {
             } else { ProgressView() }
         }
         .toolbar {
-            if model?.isDirty != true, failure == nil {
+            if model?.isDirty != true, !textDirty, failure == nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         asText.toggle()
@@ -50,6 +51,8 @@ struct PlistEditorView: View {
                 }
             }
         }
+        .onPreferenceChange(UnsavedChanges.self) { textDirty = $0 }
+        .preference(key: UnsavedChanges.self, value: model?.isDirty == true || textDirty)
         .task(id: url) { load() }
     }
 
@@ -701,6 +704,7 @@ struct HexViewer: View {
         .toolbar {
             if document?.isModified == true && revision >= 0 { ToolbarItem(placement: .topBarLeading) { UnsavedBackButton(save: save) } }
         }
+        .preference(key: UnsavedChanges.self, value: document?.isModified == true && revision >= 0)
         .task(id: url) {
             do { document = try HexDocument(url: url) } catch { failure = error.localizedDescription }
         }

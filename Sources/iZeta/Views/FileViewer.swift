@@ -32,6 +32,7 @@ struct FileViewer: View {
     /// Visualizzatore scelto guardando estensione e contenuto.
     private enum Special { case plist, database, machO, catalog, image, media, web, standard }
     @State private var special: Special?
+    @State private var unsaved = false
 
     var body: some View {
         content
@@ -43,6 +44,8 @@ struct FileViewer: View {
                         Picker("Vista", selection: $mode) {
                             ForEach(Mode.allCases) { Text($0.label).tag($0) }
                         }
+                        .disabled(unsaved)
+                        if unsaved { Text("Salva le modifiche per cambiare vista") }
                         if ArchiveFormat.detect(url) != nil || ["exe", "run", "sfx"].contains(url.pathExtension.lowercased()) {
                             Button { asArchive = true } label: { Label("Apri come archivio", systemImage: "archivebox") }
                         }
@@ -63,6 +66,7 @@ struct FileViewer: View {
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
             }
+            .onPreferenceChange(UnsavedChanges.self) { unsaved = $0 }
             .fileSheets($sheet)
             .navigationDestination(isPresented: $asArchive) { ArchiveView(url: url) }
             .onAppear { if inLibrary { library.noteOpened(url) } }

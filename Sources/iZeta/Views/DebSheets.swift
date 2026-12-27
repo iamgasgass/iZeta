@@ -218,7 +218,7 @@ struct MakeDebSheet: View {
     }
 
     /// Uno script senza "#!" non partirebbe; i ritorni a capo di Windows lo romperebbero.
-    private static func script(_ text: String) -> String {
+    nonisolated private static func script(_ text: String) -> String {
         let t = text.replacingOccurrences(of: "\r\n", with: "\n")
         return (t.hasPrefix("#!") ? "" : "#!/bin/sh\n") + t + (t.hasSuffix("\n") ? "" : "\n")
     }
