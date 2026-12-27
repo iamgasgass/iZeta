@@ -284,12 +284,14 @@ struct SQLiteBrowserView: View {
             if let failure { GlassErrorText(message: failure).glassListRow() }
             if let database {
                 NavigationLink { SQLConsoleView(database: database) } label: { row("Esegui SQL", "Interroga o modifica il database", "terminal") }
+                    .navigationLinkIndicatorVisibility(.hidden)
                     .glassListRow(top: 4, bottom: 4)
                 ForEach(tables, id: \.table.id) { t in
                     NavigationLink { SQLTableView(database: database, table: t.table) } label: {
                         row(t.table.name, t.table.isView ? "Vista" : (t.count.map { $0 == 1 ? "1 riga" : "\($0) righe" } ?? "Non leggibile"),
                             t.table.isView ? "eye" : "tablecells")
                     }
+                    .navigationLinkIndicatorVisibility(.hidden)
                     .glassListRow(top: 4, bottom: 4)
                     .swipeActions {
                         if !database.readOnly { Button(role: .destructive) { dropping = t.table } label: { Label("Elimina", systemImage: "trash") } }
@@ -320,6 +322,7 @@ struct SQLiteBrowserView: View {
                 Text(detail).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
+            GlassChevron()
         }
         .glassRow()
     }

@@ -22,9 +22,11 @@ struct ServersView: View {
                             Text("\(s.kind.shortLabel) · \(s.user.isEmpty ? "" : s.user + "@")\(s.host)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer()
+                        GlassChevron()
                     }
                     .glassRow()
                 }
+                .navigationLinkIndicatorVisibility(.hidden)
                 .glassListRow(top: 4, bottom: 4)
                 .contextMenu {
                     Button { editing = s } label: { Label("Modifica", systemImage: "pencil") }
@@ -278,6 +280,7 @@ private struct RemoteFolderView: View {
                         .buttonStyle(.plain)
                     } else if e.isDirectory {
                         NavigationLink { RemoteFolderView(session: session, path: e.path) } label: { row(e) }
+                            .navigationLinkIndicatorVisibility(.hidden)
                     } else {
                         Button { open(e) } label: { row(e) }.buttonStyle(.plain)
                     }
@@ -365,6 +368,7 @@ private struct RemoteFolderView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
+            if e.isDirectory && !selecting { GlassChevron() }
         }
         .glassRow()
     }

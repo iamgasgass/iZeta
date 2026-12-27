@@ -325,6 +325,7 @@ struct ArchiveFolderView: View {
 
         if e.isDirectory && !selecting {
             NavigationLink { ArchiveFolderView(session: session, folder: e.path) } label: { content }
+                .navigationLinkIndicatorVisibility(.hidden) // la freccia è già nella riga
                 .buttonStyle(.plain)
                 .contextMenu { entryMenu(e) }
         } else {

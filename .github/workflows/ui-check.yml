@@ -111,7 +111,10 @@ jobs:
           for v in "8-archivio:-OpenFile Esempio.zip" "9-comprimi:-ShowCompress" \
                    "10-plist:-OpenFile Esempi/preferenze.plist" "11-codice:-OpenFile Esempi/saluto.swift" \
                    "12-database:-OpenFile Esempi/rubrica.sqlite" "13-foto:-OpenFile Foto.jpg" "14-esempi:-OpenFile Esempi" \
-                   "15-crea-deb:-ShowMakeDeb" "16-server:-StartTab 2 -ShowServer" "17-recenti:-StartTab 1" "18-strumenti:-StartTab 2"; do
+                   "15-crea-deb:-ShowMakeDeb" "16-server:-StartTab 2 -ShowServer" "17-recenti:-StartTab 1" "18-strumenti:-StartTab 2" \
+                   "19-web:-OpenFile Esempi/pagina.html" "20-markdown:-OpenFile Esempi/note.md" "21-esadecimale:-OpenFile Esempi/memoria.dat" \
+                   "22-pdf:-OpenFile Documento.pdf" "23-csv:-OpenFile tabella.csv" "24-json:-OpenFile dati.json" \
+                   "25-pacchetto:-OpenFile Esempi/Pacchetto" "26-musica:-OpenFile brano.mp3"; do
             xcrun simctl terminate "$UDID" $BUNDLE
             xcrun simctl launch "$UDID" $BUNDLE -gridLayout NO ${v#*:}
             sleep 10

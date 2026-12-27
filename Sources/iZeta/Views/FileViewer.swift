@@ -35,7 +35,9 @@ struct FileViewer: View {
     @State private var unsaved = false
 
     var body: some View {
-        content
+        // contenitore sempre presente: su una vista vuota SwiftUI non avvierebbe `task`, né mostrerebbe titolo e menu
+        ZStack { content }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .navigationTitle(url.lastPathComponent)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -92,7 +94,7 @@ struct FileViewer: View {
                 case .web: WebFileViewer(url: url)
                 case .standard: standard
                 }
-            }
+            } else { ProgressView() }
         }
     }
 
