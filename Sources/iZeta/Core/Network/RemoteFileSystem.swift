@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 /// Elemento di un server remoto.
 struct RemoteEntry: Identifiable, Hashable {
@@ -110,6 +111,7 @@ enum RemoteError: LocalizedError, Equatable {
     case authentication
     case server(String)
     case untrustedHostKey(fingerprint: String, known: Bool)
+    case untrustedCertificate
 
     var errorDescription: String? {
         switch self {
@@ -118,6 +120,8 @@ enum RemoteError: LocalizedError, Equatable {
         case .server(let s): return s
         case .untrustedHostKey(_, let known):
             return known ? "L'identità del server è cambiata." : "Il server non è ancora stato riconosciuto."
+        case .untrustedCertificate:
+            return "Il certificato del server non è riconosciuto. Se il server è tuo, accettalo nelle impostazioni del collegamento."
         }
     }
 }
@@ -222,6 +226,8 @@ final class RemoteSessionDelegate: NSObject, URLSessionDelegate, URLSessionTaskD
     let host: String
     let allowsUntrusted: Bool
     let credential: URLCredential?
+    /// Chiamata quando il certificato del server non è riconosciuto e l'utente non l'ha accettato.
+    var onUntrusted: (() -> Void)?
 
     init(host: String, allowsUntrusted: Bool, credential: URLCredential? = nil) {
         self.host = host
@@ -234,6 +240,7 @@ final class RemoteSessionDelegate: NSObject, URLSessionDelegate, URLSessionTaskD
         switch space.authenticationMethod {
         case NSURLAuthenticationMethodServerTrust:
             if allowsUntrusted, let trust = space.serverTrust { return (.useCredential, URLCredential(trust: trust)) }
+            if let onUntrusted, let trust = space.serverTrust, !SecTrustEvaluateWithError(trust, nil) { onUntrusted() }
             return (.performDefaultHandling, nil)
         case NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest, NSURLAuthenticationMethodNTLM:
             // mai inviare la password a un host diverso da quello scelto (per esempio dopo un reindirizzamento)

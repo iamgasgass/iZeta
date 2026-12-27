@@ -159,7 +159,7 @@ final class NetworkTests: XCTestCase {
         do {
             try await FTPClient(server: server, password: "segreta").connect()
             XCTFail("certificato non riconosciuto accettato")
-        } catch {}
+        } catch { XCTAssertEqual(error as? RemoteError, .untrustedCertificate) }
     }
 
     func testSFTP() async throws {

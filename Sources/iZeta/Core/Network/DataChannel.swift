@@ -2,6 +2,26 @@ import Foundation
 import Network
 import Security
 
+/// Risposta attesa una sola volta, anche se arrivano più eventi (dati, errore, tempo scaduto).
+final class ReplyOnce<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cont: CheckedContinuation<T, Error>?
+    private var timer: DispatchWorkItem?
+
+    init(_ c: CheckedContinuation<T, Error>) { cont = c }
+
+    func arm(_ t: DispatchWorkItem) { lock.withLock { timer = t } }
+
+    func finish(_ r: Result<T, Error>) {
+        let (c, t) = lock.withLock { () -> (CheckedContinuation<T, Error>?, DispatchWorkItem?) in
+            defer { cont = nil; timer = nil }
+            return (cont, timer)
+        }
+        t?.cancel()
+        c?.resume(with: r)
+    }
+}
+
 /// Connessione per i dati di FTP. A differenza di URLSessionStreamTask segnala la fine dei dati anche con TLS.
 final class DataChannel {
     private let connection: NWConnection
@@ -27,27 +47,10 @@ final class DataChannel {
         connection = NWConnection(host: NWEndpoint.Host(host), port: p, using: NWParameters(tls: tls, tcp: tcp))
     }
 
-    /// Chiamata una sola volta anche se arrivano più eventi.
-    private final class Once<T>: @unchecked Sendable {
-        private let lock = NSLock()
-        private var cont: CheckedContinuation<T, Error>?
-        private var timer: DispatchWorkItem?
-        init(_ c: CheckedContinuation<T, Error>) { cont = c }
-        func arm(_ t: DispatchWorkItem) { lock.withLock { timer = t } }
-        func finish(_ r: Result<T, Error>) {
-            let (c, t) = lock.withLock { () -> (CheckedContinuation<T, Error>?, DispatchWorkItem?) in
-                defer { cont = nil; timer = nil }
-                return (cont, timer)
-            }
-            t?.cancel()
-            c?.resume(with: r)
-        }
-    }
-
     /// Esegue un'operazione; se il server resta muto troppo a lungo chiude la connessione.
-    private func waiting<T>(_ seconds: Double, _ body: @escaping (Once<T>) -> Void) async throws -> T {
+    private func waiting<T>(_ seconds: Double, _ body: @escaping (ReplyOnce<T>) -> Void) async throws -> T {
         try await withCheckedThrowingContinuation { cont in
-            let once = Once(cont)
+            let once = ReplyOnce(cont)
             let timer = DispatchWorkItem { [connection] in
                 once.finish(.failure(RemoteError.server("Il server non risponde sul canale dei dati.")))
                 connection.cancel()
@@ -65,7 +68,7 @@ final class DataChannel {
 
     private let stateLock = NSLock()
     private var outcome: Result<Void, Error>?
-    private var waiter: Once<Void>?
+    private var waiter: ReplyOnce<Void>?
 
     /// Avvia la connessione senza aspettarla: con TLS il server risponde solo dopo aver ricevuto il comando.
     func start() {
@@ -81,7 +84,7 @@ final class DataChannel {
     }
 
     private func settle(_ r: Result<Void, Error>) {
-        let w = stateLock.withLock { () -> Once<Void>? in
+        let w = stateLock.withLock { () -> ReplyOnce<Void>? in
             if outcome == nil { outcome = r }
             defer { waiter = nil }
             return waiter
@@ -112,7 +115,7 @@ final class DataChannel {
     }
 
     func write(_ d: Data) async throws {
-        try await waiting(120) { (once: Once<Void>) in
+        try await waiting(120) { (once: ReplyOnce<Void>) in
             self.connection.send(content: d, completion: .contentProcessed { e in once.finish(e.map { .failure(Self.translate($0)) } ?? .success(())) })
         }
     }
@@ -121,7 +124,7 @@ final class DataChannel {
     /// i dati in attesa): con la sola fine della scrittura molti server restano ad aspettare.
     func finish() async throws {
         if secure { connection.cancel(); return }
-        try await waiting(60) { (once: Once<Void>) in
+        try await waiting(60) { (once: ReplyOnce<Void>) in
             self.connection.send(content: nil, contentContext: .finalMessage, isComplete: true,
                                  completion: .contentProcessed { e in once.finish(e.map { .failure(Self.translate($0)) } ?? .success(())) })
         }

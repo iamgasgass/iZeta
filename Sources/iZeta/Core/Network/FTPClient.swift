@@ -21,7 +21,10 @@ final class FTPClient: RemoteFileSystem {
         self.server = server
         self.password = password
         delegate = RemoteSessionDelegate(host: server.host, allowsUntrusted: server.allowsUntrustedCertificate)
+        delegate.onUntrusted = { [weak self] in self?.certificateRefused() }
     }
+
+    deinit { session.invalidateAndCancel() }
 
     private var secure: Bool { server.kind == .ftps }
 
@@ -29,20 +32,51 @@ final class FTPClient: RemoteFileSystem {
 
     struct Reply { let code: Int; let lines: [String]; var text: String { lines.joined(separator: "\n") } }
 
-    private static func read(_ task: URLSessionStreamTask, max: Int, timeout: TimeInterval) async throws -> (Data, Bool) {
+    /// Attesa in corso sul canale di controllo: si interrompe se il certificato viene rifiutato.
+    private let waitLock = NSLock()
+    private var interrupt: ((Error) -> Void)?
+    private var refused: Error?
+
+    private func certificateRefused() {
+        let f = waitLock.withLock { () -> ((Error) -> Void)? in
+            refused = RemoteError.untrustedCertificate
+            defer { interrupt = nil }
+            return interrupt
+        }
+        f?(RemoteError.untrustedCertificate)
+    }
+
+    /// Dopo un certificato rifiutato URLSessionStreamTask può non richiamare più nessuno, neanche allo scadere
+    /// del suo tempo massimo: il limite qui sotto non dipende da lui.
+    private func waiting<T>(_ task: URLSessionStreamTask, _ seconds: TimeInterval, _ body: (ReplyOnce<T>) -> Void) async throws -> T {
         try await withCheckedThrowingContinuation { cont in
+            let once = ReplyOnce<T>(cont)
+            let timer = DispatchWorkItem {
+                once.finish(.failure(RemoteError.server("Il server non risponde.")))
+                task.cancel()
+            }
+            once.arm(timer)
+            DispatchQueue.global().asyncAfter(deadline: .now() + seconds + 2, execute: timer)
+            let already = waitLock.withLock { () -> Error? in
+                interrupt = { once.finish(.failure($0)) }
+                return refused
+            }
+            if let already { once.finish(.failure(already)) } else { body(once) }
+        }
+    }
+
+    private func read(_ task: URLSessionStreamTask, max: Int, timeout: TimeInterval) async throws -> (Data, Bool) {
+        try await waiting(task, timeout) { once in
             task.readData(ofMinLength: 1, maxLength: max, timeout: timeout) { data, eof, error in
                 // alla chiusura regolare arrivano gli ultimi dati insieme alla fine del flusso
-                if let error, !(eof || (data?.isEmpty == false)) { cont.resume(throwing: error) } else { cont.resume(returning: (data ?? Data(), eof)) }
+                if let error, !(eof || (data?.isEmpty == false)) { once.finish(.failure(error)) } else { once.finish(.success((data ?? Data(), eof))) }
             }
         }
     }
 
-    private static func write(_ task: URLSessionStreamTask, _ data: Data, timeout: TimeInterval) async throws {
-        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-            task.write(data, timeout: timeout) { error in
-                if let error { cont.resume(throwing: error) } else { cont.resume() }
-            }
+    private func write(_ task: URLSessionStreamTask, _ data: Data, timeout: TimeInterval) async throws {
+        try await waiting(task, timeout) { (once: ReplyOnce<Void>) in
+            task.write(data, timeout: timeout) { error in once.finish(error.map { .failure($0) } ?? .success(())) }
         }
     }
 
@@ -60,7 +94,7 @@ final class FTPClient: RemoteFileSystem {
                 return decode(line)
             }
             guard pending.count < 1 << 20 else { throw RemoteError.server("Risposta del server non valida.") }
-            let (d, eof) = try await Self.read(control, max: 16_384, timeout: timeout)
+            let (d, eof) = try await read(control, max: 16_384, timeout: timeout)
             pending.append(d)
             if d.isEmpty && eof { throw RemoteError.notConnected }
         }
@@ -89,7 +123,7 @@ final class FTPClient: RemoteFileSystem {
         guard let d = (command + "\r\n").data(using: server.encoding.encoding) else {
             throw RemoteError.server("Il nome contiene caratteri che la codifica \(server.encoding.label) non prevede.")
         }
-        try await Self.write(control, d, timeout: timeout)
+        try await write(control, d, timeout: timeout)
         let r = try await reply()
         if let ok, !ok.contains(r.code) { throw Self.error(r) }
         return r
@@ -121,6 +155,7 @@ final class FTPClient: RemoteFileSystem {
         control?.cancel()
         pending = Data()
         extendedPassive = true
+        waitLock.withLock { refused = nil }
         let t = session.streamTask(withHostName: server.host, port: server.effectivePort)
         control = t
         t.resume()
@@ -154,7 +189,7 @@ final class FTPClient: RemoteFileSystem {
     }
 
     func disconnect() async {
-        if let control { try? await Self.write(control, Data("QUIT\r\n".utf8), timeout: 2) }
+        if let control { try? await write(control, Data("QUIT\r\n".utf8), timeout: 2) }
         control?.cancel()
         control = nil
         session.finishTasksAndInvalidate()
