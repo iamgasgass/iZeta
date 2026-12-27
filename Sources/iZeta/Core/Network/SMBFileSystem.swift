@@ -8,6 +8,39 @@ final class SMBFileSystem: RemoteFileSystem {
     private let mutex = AsyncMutex()
     private var client: SMBClient?
     private var share: String?
+    private let activity = Activity()
+    /// Secondi di silenzio dopo cui la connessione si considera persa (la libreria non ha un tempo massimo).
+    private let silence: TimeInterval = 40
+
+    private final class Activity: @unchecked Sendable {
+        private let lock = NSLock()
+        private var last = Date()
+        private var expired = false
+        func begin() { lock.withLock { last = Date(); expired = false } }
+        func touch() { lock.withLock { last = Date() } }
+        var didExpire: Bool { lock.withLock { expired } }
+        func expire(after s: TimeInterval) -> Bool {
+            lock.withLock {
+                if Date().timeIntervalSince(last) > s { expired = true }
+                return expired
+            }
+        }
+    }
+
+    /// Chiude la connessione se non arriva più nulla: così la richiesta in attesa termina con un errore.
+    private func watching<T>(_ c: SMBClient, _ body: () async throws -> T) async throws -> T {
+        activity.begin()
+        let activity = activity, silence = silence
+        let session = c.session
+        let watchdog = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                if !Task.isCancelled, activity.expire(after: silence) { session.disconnect(); return }
+            }
+        }
+        defer { watchdog.cancel() }
+        return try await body()
+    }
 
     init(server: RemoteServer, password: String) {
         self.server = server
@@ -20,10 +53,15 @@ final class SMBFileSystem: RemoteFileSystem {
         do {
             let c: SMBClient
             if let client { c = client } else { c = try await open() }
-            let r = try await body(c)
+            let r = try await watching(c) { try await body(c) }
             await mutex.unlock()
             return r
         } catch {
+            if activity.didExpire {
+                drop()
+                await mutex.unlock()
+                throw RemoteError.server("Il server ha smesso di rispondere.")
+            }
             if !(error is ErrorResponse), !(error is RemoteError), !(error is ArchiveError), !(error is CocoaError) { drop() }
             if let e = error as? ErrorResponse, [.networkNameDeleted, .userSessionDeleted, .networkSessionExpired].contains(where: { NTStatus(e.header.status) == $0 }) { drop() }
             await mutex.unlock()
@@ -144,6 +182,7 @@ final class SMBFileSystem: RemoteFileSystem {
                     if d.isEmpty { throw RemoteError.server("Il file si è interrotto prima della fine.") }
                     try out.write(contentsOf: d)
                     at += UInt64(d.count)
+                    activity.touch()
                     progress.update(Double(at) / Double(size))
                 }
             } catch {
@@ -170,6 +209,7 @@ final class SMBFileSystem: RemoteFileSystem {
                     guard let d = try input.read(upToCount: piece), !d.isEmpty else { break }
                     try await c.session.write(data: d, fileId: f.fileId, offset: at)
                     at += UInt64(d.count)
+                    activity.touch()
                     if size > 0 { progress.update(Double(at) / size) }
                 }
             } catch {
