@@ -42,12 +42,20 @@ Crea, modifica e converti archivi, crea pacchetti `.deb`, collegati ai tuoi serv
 ## Schermate
 
 <div align="center">
-<img src="docs/screenshots/strumenti.jpg" width="260" alt="Strumenti">
+<img src="docs/screenshots/file.jpg" width="240" alt="File e cartelle colorate">
 &nbsp;&nbsp;
-<img src="docs/screenshots/impostazioni.jpg" width="260" alt="Impostazioni">
+<img src="docs/screenshots/archivio.jpg" width="240" alt="Contenuto di un archivio">
+&nbsp;&nbsp;
+<img src="docs/screenshots/editor.jpg" width="240" alt="Editor di codice">
+<br><br>
+<img src="docs/screenshots/pacchetto-deb.jpg" width="240" alt="Creazione di un pacchetto DEB">
+&nbsp;&nbsp;
+<img src="docs/screenshots/strumenti.jpg" width="240" alt="Strumenti">
+&nbsp;&nbsp;
+<img src="docs/screenshots/impostazioni.jpg" width="240" alt="Impostazioni">
 </div>
 
-<p align="center"><sub>Simulatore iOS 27.2, tema scuro.</sub></p>
+<p align="center"><sub>Simulatore iOS 27.2, tema chiaro e scuro.</sub></p>
 
 ## Funzioni
 

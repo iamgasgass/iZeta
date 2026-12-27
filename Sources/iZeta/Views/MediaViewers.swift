@@ -353,7 +353,7 @@ struct ImageGalleryView: View {
             } label: { Image(systemName: "circle.lefthalf.filled") }
             Text("\(position + 1) di \(max(1, urls.count))").font(.caption).monospacedDigit()
             Button { details = true } label: { Image(systemName: "info.circle") }.accessibilityLabel("Dati dell'immagine")
-            if let current { ShareLink(item: current) }
+            if let current { ShareLink(item: current).labelStyle(.iconOnly) }
             Spacer()
             Button { step(1) } label: { Image(systemName: "chevron.right") }.disabled(position + 1 >= urls.count)
         }

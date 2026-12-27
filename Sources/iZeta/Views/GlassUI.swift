@@ -295,6 +295,8 @@ extension View {
             if shown {
                 HStack(spacing: 18) { content }
                     .font(.system(.body, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .tint(Color.izetaAccent)
                     .frame(minHeight: 40)
                     .padding(.horizontal, 18).padding(.vertical, 4)

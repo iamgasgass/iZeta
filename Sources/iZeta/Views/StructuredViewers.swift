@@ -149,7 +149,7 @@ private struct PlistLevelView: View {
                 ForEach(PlistValue.Kind.allCases.filter { $0 != .null || model.document.format == .json }) { k in
                     Button { add(k) } label: { Label(k.label, systemImage: k.symbol) }
                 }
-            } label: { Label("Aggiungi", systemImage: "plus") }
+            } label: { Label("Aggiungi", systemImage: "plus").fixedSize() }
             .disabled(!value.isContainer)
             Spacer()
             if path.isEmpty && model.document.format != .json {
