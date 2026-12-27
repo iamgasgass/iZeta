@@ -114,7 +114,8 @@ jobs:
                    "15-crea-deb:-ShowMakeDeb" "16-server:-StartTab 2 -ShowServer" "17-recenti:-StartTab 1" "18-strumenti:-StartTab 2" \
                    "19-web:-OpenFile Esempi/pagina.html" "20-markdown:-OpenFile Esempi/note.md" "21-esadecimale:-OpenFile Esempi/memoria.dat" \
                    "22-pdf:-OpenFile Documento.pdf" "23-csv:-OpenFile tabella.csv" "24-json:-OpenFile dati.json" \
-                   "25-pacchetto:-OpenFile Esempi/Pacchetto" "26-musica:-OpenFile brano.mp3"; do
+                   "25-pacchetto:-OpenFile Esempi/Pacchetto" "26-musica:-OpenFile brano.mp3" \
+                   "27-tabella:-OpenFile Esempi/rubrica.sqlite -ShowTable" "28-spazio:-StartTab 2 -ShowUsage"; do
             xcrun simctl terminate "$UDID" $BUNDLE
             xcrun simctl launch "$UDID" $BUNDLE -gridLayout NO ${v#*:}
             sleep 10

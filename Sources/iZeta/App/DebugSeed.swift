@@ -78,7 +78,7 @@ enum DebugSeed {
         """.utf8).write(to: ex.appendingPathComponent("saluto.swift"))
         try? Data("<!doctype html><meta name=viewport content='width=device-width'><h1>Pagina di prova</h1><p>Testo con <b>grassetto</b>.</p>".utf8)
             .write(to: ex.appendingPathComponent("pagina.html"))
-        try? Data("# Titolo\n\nTesto **in grassetto** e *corsivo*.\n\n- uno\n- due\n".utf8).write(to: ex.appendingPathComponent("note.md"))
+        try? Data("# Titolo\n\nTesto **in grassetto** e *corsivo*.\n\n- uno\n  - dentro\n- [x] fatto\n1. primo\n\n> Citazione\n\n```\nlet a = 1\n```\n\n| Nome | Età |\n|---|---|\n| Anna | 31 |\n".utf8).write(to: ex.appendingPathComponent("note.md"))
         try? Data((0..<2048).map { UInt8(truncatingIfNeeded: $0 &* 37) }).write(to: ex.appendingPathComponent("memoria.dat"))
         var db: OpaquePointer?
         if sqlite3_open(ex.appendingPathComponent("rubrica.sqlite").path, &db) == SQLITE_OK {

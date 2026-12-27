@@ -287,12 +287,35 @@ struct GlassTextFieldSurface<Content: View>: View {
     }
 }
 
+extension View {
+    /// Barra dei comandi in vetro sopra la barra delle schede (che coprirebbe una `.bottomBar` di sistema).
+    func viewerBar<Bar: View>(shown: Bool = true, @ViewBuilder _ bar: () -> Bar) -> some View {
+        let content = bar()
+        return safeAreaInset(edge: .bottom) {
+            if shown {
+                HStack(spacing: 18) { content }
+                    .font(.system(.body, design: .rounded))
+                    .tint(Color.izetaAccent)
+                    .frame(minHeight: 40)
+                    .padding(.horizontal, 18).padding(.vertical, 4)
+                    .liquidGlassCard(cornerRadius: 26)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
+            }
+        }
+    }
+}
+
 struct GlassStatusPill: View {
     let title: String
     var symbol: String = "checkmark.circle.fill"
 
     var body: some View {
-        Label(title, systemImage: symbol)
+        // HStack e non Label: dentro un elenco Label allarga lo spazio dell'icona
+        HStack(spacing: 5) {
+            Image(systemName: symbol).accessibilityHidden(true)
+            Text(title)
+        }
             .font(.system(.caption, design: .rounded, weight: .semibold))
             .foregroundStyle(Color.glassInk.opacity(0.85))
             .padding(.horizontal, 11)

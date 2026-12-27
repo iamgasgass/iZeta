@@ -4,6 +4,7 @@ import PhotosUI
 struct ToolsView: View {
     #if DEBUG
     @State private var sampleServer = ProcessInfo.processInfo.arguments.contains("-ShowServer")
+    @State private var sampleUsage = ProcessInfo.processInfo.arguments.contains("-ShowUsage")
     #endif
 
     var body: some View {
@@ -46,6 +47,7 @@ struct ToolsView: View {
         .navigationTitle("Strumenti")
         #if DEBUG
         .sheet(isPresented: $sampleServer) { ServerEditSheet(server: RemoteServer(kind: .smb)) }
+        .navigationDestination(isPresented: $sampleUsage) { DiskUsageView(folder: Workspace.documents) }
         #endif
     }
 

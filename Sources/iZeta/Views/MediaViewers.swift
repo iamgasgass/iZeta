@@ -105,7 +105,10 @@ final class MediaCenter {
             let failed = item.status == .failed
             Task { @MainActor in
                 guard let self, item === self.player.currentItem else { return }
-                if failed { self.failure = "iOS non può riprodurre questo formato." }
+                if failed {
+                    self.failure = "iOS non può riprodurre questo formato."
+                    self.player.pause()
+                }
                 self.updateNowPlaying()
             }
         }
@@ -342,19 +345,17 @@ struct ImageGalleryView: View {
             .scrollIndicators(.hidden)
         }
         .navigationTitle(current?.lastPathComponent ?? url.lastPathComponent)
-        .toolbar {
-            ToolbarItemGroup(placement: .bottomBar) {
-                Button { step(-1) } label: { Image(systemName: "chevron.left") }.disabled(position == 0)
-                Spacer()
-                Menu {
-                    Picker("Sfondo", selection: $background) { ForEach(Self.backgrounds, id: \.0) { Text($0.1).tag($0.0) } }
-                } label: { Image(systemName: "circle.lefthalf.filled") }
-                Text("\(position + 1) di \(max(1, urls.count))").font(.caption).monospacedDigit()
-                Button { details = true } label: { Image(systemName: "info.circle") }.accessibilityLabel("Dati dell'immagine")
-                if let current { ShareLink(item: current) }
-                Spacer()
-                Button { step(1) } label: { Image(systemName: "chevron.right") }.disabled(position + 1 >= urls.count)
-            }
+        .viewerBar {
+            Button { step(-1) } label: { Image(systemName: "chevron.left") }.disabled(position == 0)
+            Spacer()
+            Menu {
+                Picker("Sfondo", selection: $background) { ForEach(Self.backgrounds, id: \.0) { Text($0.1).tag($0.0) } }
+            } label: { Image(systemName: "circle.lefthalf.filled") }
+            Text("\(position + 1) di \(max(1, urls.count))").font(.caption).monospacedDigit()
+            Button { details = true } label: { Image(systemName: "info.circle") }.accessibilityLabel("Dati dell'immagine")
+            if let current { ShareLink(item: current) }
+            Spacer()
+            Button { step(1) } label: { Image(systemName: "chevron.right") }.disabled(position + 1 >= urls.count)
         }
         .sheet(isPresented: $details) { if let current { ImageDetailsSheet(url: current) } }
         .onAppear {

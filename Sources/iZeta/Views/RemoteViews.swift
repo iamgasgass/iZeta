@@ -298,6 +298,14 @@ private struct RemoteFolderView: View {
         .searchable(text: $query, prompt: "Cerca in questa cartella")
         .refreshable { await load() }
         .toolbar { toolbar }
+        .viewerBar(shown: selecting) {
+            let chosen = shown.filter { selection.contains($0.id) }
+            Button { selection = selection.count == shown.count ? [] : Set(shown.map(\.id)) } label: { Text(selection.count == shown.count ? "Nessuno" : "Tutti") }
+            Spacer()
+            Button { download(chosen) } label: { Label("Scarica", systemImage: "arrow.down.circle") }.disabled(chosen.isEmpty)
+            Spacer()
+            Button(role: .destructive) { deleting = chosen } label: { Label("Elimina", systemImage: "trash") }.disabled(chosen.isEmpty || isShareList)
+        }
         .navigationDestination(item: $preview) { DestinationView(url: $0) }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item, .folder], allowsMultipleSelection: true) { r in
             if case .success(let urls) = r { upload(urls) }
@@ -334,16 +342,6 @@ private struct RemoteFolderView: View {
                     }
                     Button { Task { await load() } } label: { Label("Aggiorna", systemImage: "arrow.clockwise") }
                 } label: { Image(systemName: "ellipsis.circle") }
-            }
-        }
-        if selecting {
-            ToolbarItemGroup(placement: .bottomBar) {
-                let chosen = shown.filter { selection.contains($0.id) }
-                Button { selection = selection.count == shown.count ? [] : Set(shown.map(\.id)) } label: { Text(selection.count == shown.count ? "Nessuno" : "Tutti") }
-                Spacer()
-                Button { download(chosen) } label: { Label("Scarica", systemImage: "arrow.down.circle") }.disabled(chosen.isEmpty)
-                Spacer()
-                Button(role: .destructive) { deleting = chosen } label: { Label("Elimina", systemImage: "trash") }.disabled(chosen.isEmpty || isShareList)
             }
         }
     }

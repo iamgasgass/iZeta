@@ -391,23 +391,21 @@ struct TextFileEditor: View {
                 .padding(.vertical, 6)
             }
         }
-        .toolbar {
-            ToolbarItemGroup(placement: .bottomBar) {
-                optionsMenu
-                Button { model.find(replacing: canEdit && editing) } label: { Image(systemName: "magnifyingglass") }
-                    .accessibilityLabel("Trova e sostituisci")
-                Spacer()
-                Button { lineText = ""; askLine = true } label: {
-                    Text("Riga \(model.cursor.line):\(model.cursor.column) di \(model.lines)").font(.caption2).monospacedDigit().foregroundStyle(.secondary)
-                }
-                Spacer()
-                if canEdit && editing {
-                    Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward") }.disabled(!model.canUndo)
-                    Button { model.redo() } label: { Image(systemName: "arrow.uturn.forward") }.disabled(!model.canRedo)
-                    Button("Salva") { save() }.disabled(!model.isDirty)
-                } else if canEdit {
-                    Button("Modifica") { editing = true }
-                }
+        .viewerBar {
+            optionsMenu
+            Button { model.find(replacing: canEdit && editing) } label: { Image(systemName: "magnifyingglass") }
+                .accessibilityLabel("Trova e sostituisci")
+            Spacer()
+            Button { lineText = ""; askLine = true } label: {
+                Text("Riga \(model.cursor.line):\(model.cursor.column) di \(model.lines)").font(.caption2).monospacedDigit().foregroundStyle(.secondary)
+            }
+            Spacer()
+            if canEdit && editing {
+                Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward") }.disabled(!model.canUndo)
+                Button { model.redo() } label: { Image(systemName: "arrow.uturn.forward") }.disabled(!model.canRedo)
+                Button("Salva") { save() }.disabled(!model.isDirty)
+            } else if canEdit {
+                Button("Modifica") { editing = true }
             }
         }
         .alert("Vai alla riga", isPresented: $askLine) {

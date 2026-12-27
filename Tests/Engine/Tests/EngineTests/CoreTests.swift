@@ -260,4 +260,15 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(try AssetCatalogNames.read(car), ["Prova"])
         XCTAssertThrowsError(try AssetCatalogNames.read(try write("BOMStore", "finto.car")))
     }
+
+    func testMarkdown() {
+        let text = "# Uno #\r\nriga\nseguito  \ncapo\n\nDue\n---\n- a\n  continua\n  - b\n- [x] c\n2) d\n> q\n> r\n```swift\n# no\n```\n| A | B |\n|---|:-:|\n| 1 |\n***\n#hashtag"
+        XCTAssertEqual(MarkdownBlock.parse(text), [
+            .heading(level: 1, text: "Uno"), .paragraph("riga seguito\ncapo"), .heading(level: 2, text: "Due"),
+            .item(indent: 0, marker: "•", text: "a continua"), .item(indent: 1, marker: "•", text: "b"), .item(indent: 0, marker: "☑", text: "c"),
+            .item(indent: 0, marker: "2.", text: "d"), .quote("q\nr"), .code("# no"), .table([["A", "B"], ["1", ""]]), .rule, .paragraph("#hashtag"),
+        ])
+        XCTAssertEqual(MarkdownBlock.parse(""), [])
+        XCTAssertEqual(MarkdownBlock.parse("```\nmai chiuso"), [.code("mai chiuso")])
+    }
 }

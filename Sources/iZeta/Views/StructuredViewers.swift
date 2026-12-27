@@ -30,7 +30,7 @@ struct PlistEditorView: View {
             if asText {
                 TextFileEditor(url: url, editable: editable, pretty: true)
             } else if let model {
-                PlistLevelView(model: model, path: [], title: "Radice", editable: editable && !model.document.readOnly, save: save)
+                PlistLevelView(model: model, path: [], title: url.lastPathComponent, editable: editable && !model.document.readOnly, save: save)
                     .navigationBarBackButtonHidden(model.isDirty)
                     .toolbar { if model.isDirty { ToolbarItem(placement: .topBarLeading) { UnsavedBackButton(save: save) } } }
             } else if let failure {
@@ -142,27 +142,23 @@ private struct PlistLevelView: View {
         .scrollContentBackground(.hidden)
         .background { AppGlassBackground() }
         .searchable(text: $query, prompt: "Cerca nome o valore")
-        .navigationTitle(path.isEmpty ? "" : title)
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if editable {
-                ToolbarItemGroup(placement: .bottomBar) {
-                    Menu {
-                        ForEach(PlistValue.Kind.allCases.filter { $0 != .null || model.document.format == .json }) { k in
-                            Button { add(k) } label: { Label(k.label, systemImage: k.symbol) }
-                        }
-                    } label: { Label("Aggiungi", systemImage: "plus") }
-                    .disabled(!value.isContainer)
-                    Spacer()
-                    if path.isEmpty && model.document.format != .json {
-                        Menu(model.document.format.label) {
-                            ForEach([PlistDocument.Format.xml, .binary]) { f in Button(f.label) { model.document.format = f; model.isDirty = true } }
-                        }
-                        Spacer()
-                    }
-                    Button("Salva", action: save).disabled(!model.isDirty)
+        .viewerBar(shown: editable) {
+            Menu {
+                ForEach(PlistValue.Kind.allCases.filter { $0 != .null || model.document.format == .json }) { k in
+                    Button { add(k) } label: { Label(k.label, systemImage: k.symbol) }
                 }
+            } label: { Label("Aggiungi", systemImage: "plus") }
+            .disabled(!value.isContainer)
+            Spacer()
+            if path.isEmpty && model.document.format != .json {
+                Menu(model.document.format.label) {
+                    ForEach([PlistDocument.Format.xml, .binary]) { f in Button(f.label) { model.document.format = f; model.isDirty = true } }
+                }
+                Spacer()
             }
+            Button("Salva", action: save).disabled(!model.isDirty)
         }
         .sheet(item: $editing) { t in PlistValueSheet(model: model, path: path, index: t.index, editable: editable) }
     }
@@ -277,6 +273,9 @@ struct SQLiteBrowserView: View {
     @State private var tables: [(table: SQLiteDatabase.Table, count: Int?)] = []
     @State private var failure: String?
     @State private var dropping: SQLiteDatabase.Table?
+    #if DEBUG
+    @State private var sampleTable = false
+    #endif
     @Environment(LibraryStore.self) private var library
 
     var body: some View {
@@ -303,6 +302,9 @@ struct SQLiteBrowserView: View {
             }
         }
         .onAppear(perform: load)
+        #if DEBUG
+        .navigationDestination(isPresented: $sampleTable) { if let database, let t = tables.first?.table { SQLTableView(database: database, table: t) } }
+        #endif
         .confirmationDialog("Eliminare «\(dropping?.name ?? "")» con tutte le sue righe? L'operazione non si può annullare.",
                             isPresented: Binding(get: { dropping != nil }, set: { if !$0 { dropping = nil } }), titleVisibility: .visible) {
             Button("Elimina", role: .destructive) {
@@ -332,6 +334,9 @@ struct SQLiteBrowserView: View {
             let db = try database ?? SQLiteDatabase(url: url, readOnly: !editable)
             database = db
             tables = try db.tables().map { ($0, try? db.count($0)) }
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-ShowTable") { sampleTable = true }
+            #endif
             failure = nil
         } catch { failure = error.localizedDescription }
     }
@@ -427,13 +432,13 @@ private struct SQLTableView: View {
                     Button(action: export) { Label("Esporta in CSV", systemImage: "square.and.arrow.up") }
                 } label: { Image(systemName: "ellipsis.circle") }
             }
-            ToolbarItemGroup(placement: .bottomBar) {
-                Button { page -= 1; load() } label: { Image(systemName: "chevron.left") }.disabled(page == 0)
-                Spacer()
-                Text(total == 0 ? "0 righe" : "\(page * pageSize + 1)–\(min(total, (page + 1) * pageSize)) di \(total)").font(.caption).monospacedDigit()
-                Spacer()
-                Button { page += 1; load() } label: { Image(systemName: "chevron.right") }.disabled((page + 1) * pageSize >= total)
-            }
+        }
+        .viewerBar {
+            Button { page -= 1; load() } label: { Image(systemName: "chevron.left") }.disabled(page == 0)
+            Spacer()
+            Text(total == 0 ? "0 righe" : "\(page * pageSize + 1)–\(min(total, (page + 1) * pageSize)) di \(total)").font(.caption).monospacedDigit()
+            Spacer()
+            Button { page += 1; load() } label: { Image(systemName: "chevron.right") }.disabled((page + 1) * pageSize >= total)
         }
         .sheet(item: $editing) { t in
             SQLRowSheet(database: database, table: table, columns: columns, names: rows.columns, row: t.index.map { rows.rows[$0] }) { load() }
@@ -637,6 +642,7 @@ struct HexViewer: View {
     @State private var strings = false
     @State private var failure: String?
     @State private var searching = false
+    @State private var fontSize: CGFloat = 12
     @Environment(LibraryStore.self) private var library
     private let pageSize: UInt64 = 4096
     private let width: UInt64 = 8
@@ -655,41 +661,43 @@ struct HexViewer: View {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 3) {
                             ForEach(lineOffsets(document), id: \.self) { at in
-                                Button { if editable { editing = Offset(at: at) } } label: { Text(line(document, at)) }
+                                Button { if editable { editing = Offset(at: at) } } label: { Text(line(document, at)).lineLimit(1) }
                                     .buttonStyle(.plain)
                                     .id(at)
                             }
                         }
                         .id(revision)
-                        .padding(14)
+                        .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .liquidGlassCard(cornerRadius: 18, shadow: false)
-                        .padding(12)
+                        .padding(8)
+                    }
+                    // 44 caratteri per riga: su schermi stretti il testo si riduce invece di andare a capo
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+                        fontSize = min(14, max(7, (w - 40) / (44 * 0.625)))
                     }
                     .onChange(of: found) { _, f in if let f { proxy.scrollTo(f.lowerBound / width * width, anchor: .center) } }
                 }
             } else if let failure { GlassErrorText(message: failure).padding(18) }
             if searching { ProgressView("Ricerca…").glassInset().fixedSize() }
         }
-        .toolbar {
-            ToolbarItemGroup(placement: .bottomBar) {
-                Button { page -= 1; found = nil } label: { Image(systemName: "chevron.left") }.disabled(page == 0)
-                Menu {
-                    Button("Trova un testo…") { input = ""; asking = .text }
-                    Button("Trova byte esadecimali…") { input = ""; asking = .hex }
-                    if pattern != nil { Button("Trova successivo") { findNext() } }
-                    Button("Vai alla posizione…") { input = ""; asking = .offset }
-                    Button("Testi contenuti nel file") { strings = true }
-                } label: { Image(systemName: "magnifyingglass") }
-                Spacer()
-                Text("Pagina \(page + 1) di \(pages)").font(.caption).monospacedDigit()
-                Spacer()
-                if let document, document.isModified {
-                    Button { document.undo(); revision += 1 } label: { Image(systemName: "arrow.uturn.backward") }.disabled(!document.canUndo)
-                    Button("Salva", action: save)
-                }
-                Button { page += 1; found = nil } label: { Image(systemName: "chevron.right") }.disabled(page + 1 >= pages)
+        .viewerBar {
+            Button { page -= 1; found = nil } label: { Image(systemName: "chevron.left") }.disabled(page == 0)
+            Menu {
+                Button("Trova un testo…") { input = ""; asking = .text }
+                Button("Trova byte esadecimali…") { input = ""; asking = .hex }
+                if pattern != nil { Button("Trova successivo") { findNext() } }
+                Button("Vai alla posizione…") { input = ""; asking = .offset }
+                Button("Testi contenuti nel file") { strings = true }
+            } label: { Image(systemName: "magnifyingglass") }
+            Spacer()
+            Text("Pagina \(page + 1) di \(pages)").font(.caption).monospacedDigit()
+            Spacer()
+            if let document, document.isModified {
+                Button { document.undo(); revision += 1 } label: { Image(systemName: "arrow.uturn.backward") }.disabled(!document.canUndo)
+                Button("Salva", action: save)
             }
+            Button { page += 1; found = nil } label: { Image(systemName: "chevron.right") }.disabled(page + 1 >= pages)
         }
         .alert(asking?.rawValue ?? "", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } })) {
             TextField(asking == .offset ? "1A40 oppure 0x1A40" : (asking == .hex ? "DE AD BE EF" : "Testo"), text: $input)
@@ -724,7 +732,7 @@ struct HexViewer: View {
         let b = (try? d.bytes(at: at, count: Int(width))) ?? []
         var head = AttributedString(String(format: "%08llX  ", at))
         head.foregroundColor = .secondary
-        var hex = AttributedString(), ascii = AttributedString("  ")
+        var hex = AttributedString(), ascii = AttributedString(" ")
         for i in 0..<Int(width) {
             guard i < b.count else { hex += AttributedString("   "); continue }
             let pos = at + UInt64(i)
@@ -735,7 +743,7 @@ struct HexViewer: View {
             ascii += a
         }
         var out = head + hex + ascii
-        out.font = .system(size: 13, design: .monospaced)
+        out.font = .system(size: fontSize, design: .monospaced)
         return out
     }
 

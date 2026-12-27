@@ -222,7 +222,7 @@ enum TextDecoding {
 struct MarkdownViewer: View {
     let url: URL
     let editable: Bool
-    @State private var rendered: AttributedString?
+    @State private var blocks: [MarkdownBlock] = []
     @State private var showSource = false
 
     var body: some View {
@@ -231,8 +231,13 @@ struct MarkdownViewer: View {
                 TextFileEditor(url: url, editable: editable)
             } else {
                 GlassScreen {
-                    if let rendered {
-                        Text(rendered).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).glassSection()
+                    if !blocks.isEmpty {
+                        LazyVStack(alignment: .leading, spacing: 12) {
+                            ForEach(Array(blocks.enumerated()), id: \.offset) { _, b in MarkdownBlockView(block: b) }
+                        }
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .glassSection()
                     }
                 }
             }
@@ -247,8 +252,58 @@ struct MarkdownViewer: View {
 
     private func load() {
         guard let d = try? Data(contentsOf: url), let s = TextDecoding.decode(d)?.0 else { return }
-        rendered = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-            ?? AttributedString(s)
+        blocks = MarkdownBlock.parse(s)
+    }
+}
+
+private struct MarkdownBlockView: View {
+    let block: MarkdownBlock
+
+    var body: some View {
+        switch block {
+        case .heading(let level, let text):
+            Text(Self.inline(text)).font(.system(Self.style(level), design: .rounded, weight: .bold)).padding(.top, level < 3 ? 6 : 2)
+                .accessibilityAddTraits(.isHeader)
+        case .paragraph(let text): Text(Self.inline(text))
+        case .item(let indent, let marker, let text):
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(marker).foregroundStyle(.secondary).monospacedDigit()
+                Text(Self.inline(text))
+            }
+            .padding(.leading, CGFloat(indent) * 16)
+        case .quote(let text):
+            Text(Self.inline(text)).foregroundStyle(.secondary).padding(.leading, 14)
+                .overlay(alignment: .leading) { Capsule().fill(Color.izetaAccent.opacity(0.6)).frame(width: 4) }
+        case .code(let text):
+            ScrollView(.horizontal) { Text(text).font(.system(.footnote, design: .monospaced)) }.glassInset()
+        case .table(let rows):
+            ScrollView(.horizontal) {
+                Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                        GridRow {
+                            ForEach(Array(row.enumerated()), id: \.offset) { _, c in
+                                Text(Self.inline(c)).font(.subheadline.weight(i == 0 ? .bold : .regular)).frame(maxWidth: 260, alignment: .leading)
+                            }
+                        }
+                        if i == 0 { Divider() }
+                    }
+                }
+            }
+        case .rule: Divider()
+        }
+    }
+
+    private static func style(_ level: Int) -> Font.TextStyle {
+        switch level {
+        case 1: return .title
+        case 2: return .title2
+        case 3: return .title3
+        default: return .headline
+        }
+    }
+
+    private static func inline(_ s: String) -> AttributedString {
+        (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
     }
 }
 
