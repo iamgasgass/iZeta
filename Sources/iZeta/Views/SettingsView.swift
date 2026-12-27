@@ -22,6 +22,10 @@ struct SettingsView: View {
                 Toggle("Vista a griglia", isOn: $s.gridLayout)
                 Toggle("Mostra file nascosti", isOn: $s.showHiddenFiles)
                 Toggle("Cartelle in alto", isOn: $s.foldersFirst)
+                NavigationLink { BarCustomizeView() } label: {
+                    HStack { Text("Barra dei comandi"); Spacer(); GlassChevron() }.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
 
             group("Cartelle", "folder.fill") {
@@ -93,7 +97,7 @@ struct SettingsView: View {
             group("Informazioni", "info.circle.fill") {
                 Text("I file si trovano anche nell'app File, in «Sul mio iPhone › iZeta». Per aprire un archivio da un'altra app usa «Condividi › iZeta» o «Apri con».")
                     .font(.footnote).foregroundStyle(.secondary)
-                Text("Componenti open source: SWCompression (MIT), UnrarKit (BSD) con UnRAR di Alexander Roshal (licenza UnRAR), PLzmaSDK (MIT) con LZMA SDK di Igor Pavlov, libarchive (BSD), Zstandard (BSD), XZ Utils (0BSD), zlib.")
+                Text("Componenti open source: SWCompression (MIT), UnrarKit (BSD) con UnRAR di Alexander Roshal (licenza UnRAR), PLzmaSDK (MIT) con LZMA SDK di Igor Pavlov, libarchive (BSD), Zstandard (BSD), XZ Utils (0BSD), zlib, SMBClient (MIT), Citadel (MIT) con SwiftNIO, SwiftNIO SSH e Swift Crypto (Apache 2.0), BigInt (MIT).")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }

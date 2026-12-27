@@ -60,6 +60,10 @@ struct FileRow: View {
                         .font(.system(.body, design: .rounded, weight: .semibold))
                         .lineLimit(2)
                         .truncationMode(.middle)
+                    if item.linkTarget != nil {
+                        Image(systemName: "arrow.turn.up.right").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                            .accessibilityLabel("Collegamento")
+                    }
                     if favorite {
                         Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow)
                     }
@@ -391,7 +395,7 @@ struct FileGridCell: View {
                     }
                 }
                 .padding(.bottom, 4)
-            Text(item.name)
+            Text(item.linkTarget == nil ? item.name : "↪︎ " + item.name)
                 .font(.system(size: 15))
                 .foregroundStyle(.primary)
                 .lineLimit(2)

@@ -26,6 +26,9 @@ final class AppSettings {
     var sortAscending: Bool { didSet { d.set(sortAscending, forKey: "sortAscending") } }
     var foldersFirst: Bool { didSet { d.set(foldersFirst, forKey: "foldersFirst") } }
     var gridLayout: Bool { didSet { d.set(gridLayout, forKey: "gridLayout") } }
+    /// Barra dei comandi in fondo alla libreria, con i pulsanti scelti dall'utente.
+    var showBar: Bool { didSet { d.set(showBar, forKey: "showBar") } }
+    var barActions: [BarAction] { didSet { d.set(barActions.map(\.rawValue), forKey: "barActions") } }
 
     enum SortOrder: String, CaseIterable, Identifiable {
         case name, date, size, kind
@@ -50,7 +53,7 @@ final class AppSettings {
 
     init() {
         d.register(defaults: ["extractIntoFolder": true, "excludeJunk": true, "hideJunkInArchives": true, "useTrash": true,
-                              "sortAscending": true, "foldersFirst": true, "openAfterExtract": false])
+                              "sortAscending": true, "foldersFirst": true, "openAfterExtract": false, "showBar": true])
         overwrite = ArchiveService.Overwrite(rawValue: d.string(forKey: "overwrite") ?? "") ?? .keepBoth
         extractIntoFolder = d.bool(forKey: "extractIntoFolder")
         deleteArchiveAfterExtract = d.bool(forKey: "deleteAfterExtract")
@@ -69,6 +72,8 @@ final class AppSettings {
         sortAscending = d.bool(forKey: "sortAscending")
         foldersFirst = d.bool(forKey: "foldersFirst")
         gridLayout = d.bool(forKey: "gridLayout")
+        showBar = d.bool(forKey: "showBar")
+        barActions = d.stringArray(forKey: "barActions")?.compactMap(BarAction.init(rawValue:)) ?? BarAction.standard
     }
 }
 
@@ -80,17 +85,21 @@ struct FileItem: Identifiable, Hashable {
     let modified: Date
     let created: Date
     let childCount: Int?
+    /// Destinazione, se è un collegamento simbolico. Tipo e dimensione sono quelli dell'elemento a cui porta.
+    var linkTarget: String?
     var id: URL { url }
     var name: String { url.lastPathComponent }
     var kind: FileKind { FileKind.of(url, isDirectory: isDirectory) }
 
     static func load(_ url: URL) -> FileItem {
-        let v = try? url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey])
+        let link = Symlinks.target(of: url)
+        let real = link == nil ? url : url.resolvingSymlinksInPath()
+        let v = try? real.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey])
         let dir = v?.isDirectory ?? false
-        let count = dir ? (try? FileManager.default.contentsOfDirectory(atPath: url.path).filter { !$0.hasPrefix(".") }.count) : nil
+        let count = dir ? (try? FileManager.default.contentsOfDirectory(atPath: real.path).filter { !$0.hasPrefix(".") }.count) : nil
         return FileItem(url: url, isDirectory: dir, size: Int64(v?.fileSize ?? 0),
                         modified: v?.contentModificationDate ?? .distantPast, created: v?.creationDate ?? .distantPast,
-                        childCount: count)
+                        childCount: count, linkTarget: link)
     }
 }
 
@@ -106,6 +115,8 @@ final class LibraryStore {
     var recents: [String] = UserDefaults.standard.stringArray(forKey: "recents") ?? [] {
         didSet { UserDefaults.standard.set(recents, forKey: "recents") }
     }
+    /// Copia o spostamento in attesa che l'utente decida che cosa fare dei nomi già presenti.
+    var pendingTransfer: PendingTransfer?
     /// File da aprire subito (da "Apri con…" o dalla condivisione).
     var pendingOpen: URL?
     var clipboard: (urls: [URL], cut: Bool)?
@@ -184,7 +195,98 @@ final class LibraryStore {
         }
     }
 
+    /// Come `run`, per i lavori che aspettano la rete.
+    func runAsync(_ title: String, symbol: String, _ work: @escaping @Sendable (ArchiveProgress) async throws -> String?) async -> Bool {
+        let progress = ArchiveProgress()
+        let op = RunningOperation(title: title, symbol: symbol, progress: progress)
+        operation = op
+        progress.onUpdate = { [weak op] f, c in
+            Task { @MainActor in
+                op?.fraction = f
+                op?.detail = c
+            }
+        }
+        defer { operation = nil; refresh() }
+        do {
+            if let message = try await work(progress) { showToast(message) }
+            return true
+        } catch {
+            if progress.isCancelled || error is CancellationError { showToast("Annullato") } else { errorMessage = error.localizedDescription }
+            return false
+        }
+    }
+
+    // MARK: Copia e spostamento
+
+    /// Copia o sposta; se nella cartella di arrivo ci sono già elementi con lo stesso nome chiede che cosa fare.
+    func transfer(_ urls: [URL], into folder: URL, move: Bool, finished: (() -> Void)? = nil) {
+        let clashing = urls.filter { Transfer.conflicts($0, in: folder) }
+        let p = PendingTransfer(sources: urls, folder: folder, move: move, conflicts: clashing, finished: finished)
+        if clashing.isEmpty { perform(p) } else { pendingTransfer = p }
+    }
+
+    /// Risposta a un conflitto, per uno solo o per tutti quelli rimasti.
+    func resolveConflict(_ choice: ConflictChoice, forAll: Bool) {
+        guard var p = pendingTransfer, let first = p.conflicts.first else { return }
+        for u in forAll ? p.conflicts : [first] {
+            // "Unisci" vale solo tra due cartelle: per i file rimasti equivale a sostituire
+            let both = Transfer.isFolder(u) && Transfer.isFolder(p.folder.appendingPathComponent(u.lastPathComponent))
+            p.choices[u] = choice == .merge && !both ? .replace : choice
+        }
+        p.conflicts.removeAll { p.choices[$0] != nil }
+        if p.conflicts.isEmpty {
+            pendingTransfer = nil
+            perform(p)
+        } else {
+            pendingTransfer = p
+        }
+    }
+
+    private func perform(_ p: PendingTransfer) {
+        Task {
+            var moved: [(URL, URL)] = []
+            let ok = await run(p.move ? "Spostamento" : "Copia", symbol: p.move ? "folder.fill" : "doc.on.doc.fill") { progress in
+                var done = 0
+                var failures: [String] = []
+                for (i, u) in p.sources.enumerated() {
+                    let n = Double(p.sources.count)
+                    let part = progress.portion(Double(i) / n, Double(i + 1) / n)
+                    part.update(0, u.lastPathComponent)
+                    // spostare un elemento dove si trova già non cambia nulla
+                    if p.move && FileOps.sameLocation(u.deletingLastPathComponent(), p.folder) { continue }
+                    let item = TransferItem(source: u, destination: p.folder.appendingPathComponent(u.lastPathComponent), choice: p.choices[u] ?? .keepBoth)
+                    do {
+                        if let dst = try Transfer.perform(item, move: p.move, progress: part) {
+                            done += 1
+                            if p.move { moved.append((u, dst)) }
+                        }
+                    } catch ArchiveError.cancelled {
+                        throw ArchiveError.cancelled
+                    } catch {
+                        failures.append("\(u.lastPathComponent): \(error.localizedDescription)")
+                    }
+                }
+                if !failures.isEmpty { throw ArchiveError.io(failures.prefix(4).joined(separator: "\n")) }
+                return p.move ? (done == 1 ? "Spostato 1 elemento" : "Spostati \(done) elementi")
+                    : (done == 1 ? "Copiato 1 elemento" : "Copiati \(done) elementi")
+            }
+            for (a, b) in moved { relocate(from: a, to: b) }
+            if ok { p.finished?() }
+        }
+    }
+
     var errorMessage: String?
+}
+
+/// Copia o spostamento con i conflitti ancora da risolvere.
+struct PendingTransfer: Identifiable {
+    let id = UUID()
+    let sources: [URL]
+    let folder: URL
+    let move: Bool
+    var conflicts: [URL]
+    var choices: [URL: ConflictChoice] = [:]
+    var finished: (() -> Void)?
 }
 
 @Observable

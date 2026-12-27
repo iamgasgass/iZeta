@@ -3,7 +3,7 @@ import Foundation
 // MARK: Permessi
 
 /// Permessi POSIX di un file (rwx per proprietario, gruppo e altri, più setuid, setgid e sticky).
-struct FilePermissions: Equatable {
+struct FileMode: Equatable {
     var mode: UInt16
 
     init(mode: UInt16) { self.mode = mode & 0o7777 }
@@ -13,9 +13,9 @@ struct FilePermissions: Equatable {
         self.init(mode: v)
     }
 
-    static func of(_ url: URL) -> FilePermissions? {
+    static func of(_ url: URL) -> FileMode? {
         let a = try? FileManager.default.attributesOfItem(atPath: url.path)
-        return (a?[.posixPermissions] as? NSNumber).map { FilePermissions(mode: UInt16(truncatingIfNeeded: $0.intValue)) }
+        return (a?[.posixPermissions] as? NSNumber).map { FileMode(mode: UInt16(truncatingIfNeeded: $0.intValue)) }
     }
 
     var octal: String {
@@ -44,7 +44,7 @@ struct FilePermissions: Equatable {
     /// Applica i permessi, anche a tutto il contenuto di una cartella. Restituisce quanti elementi sono cambiati.
     /// Con `keepFoldersOpen` le cartelle conservano il permesso di accesso dove c'è quello di lettura.
     @discardableResult
-    static func apply(_ p: FilePermissions, to url: URL, recursive: Bool, keepFoldersOpen: Bool = true) throws -> Int {
+    static func apply(_ p: FileMode, to url: URL, recursive: Bool, keepFoldersOpen: Bool = true) throws -> Int {
         let fm = FileManager.default
         var list = [url]
         if recursive, let en = fm.enumerator(at: url, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]) {

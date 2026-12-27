@@ -7,6 +7,7 @@ struct BrowserView: View {
     let folder: URL
     @Environment(LibraryStore.self) private var library
     @Environment(AppSettings.self) private var settings
+    @Environment(BrowserTabs.self) private var tabs
     @State private var items: [FileItem] = []
     @State private var query = ""
     @State private var deepResults: [FileItem]?
@@ -21,6 +22,12 @@ struct BrowserView: View {
     @State private var newName = ""
     @State private var scanning = false
     @State private var confirmDelete: [URL]?
+    @State private var panel: Panel?
+
+    private enum Panel: String, Identifiable {
+        case tabs, clipboard, search
+        var id: String { rawValue }
+    }
 
     private var isRoot: Bool { FileOps.sameLocation(folder, Workspace.documents) }
     private var title: String { isRoot ? "iZeta" : folder.lastPathComponent }
@@ -39,7 +46,15 @@ struct BrowserView: View {
             .onSubmit(of: .search) { searchDeep() }
             .onChange(of: query) { _, q in if q.isEmpty { deepResults = nil } }
             .toolbar { toolbar }
-            .safeAreaInset(edge: .bottom) { if selecting { selectionBar } }
+            .safeAreaInset(edge: .bottom) { bottomBar }
+            .onAppear { tabs.note(folder) }
+            .sheet(item: $panel) { p in
+                switch p {
+                case .tabs: TabsSheet()
+                case .clipboard: ClipboardSheet(folder: folder)
+                case .search: SearchSheet(folder: folder)
+                }
+            }
             .task(id: library.revision) { reload() }
             .onChange(of: settings.sort) { _, _ in reload() }
             .onChange(of: settings.sortAscending) { _, _ in reload() }
@@ -85,6 +100,15 @@ struct BrowserView: View {
                 library.refresh()
                 return true
             }
+    }
+
+    @ViewBuilder private var bottomBar: some View {
+        if selecting { selectionBar } else {
+            VStack(spacing: 8) {
+                MiniPlayer()
+                if settings.showBar && !settings.barActions.isEmpty { commandBar }
+            }
+        }
     }
 
     private var deleteTitle: String {
@@ -212,6 +236,20 @@ struct BrowserView: View {
                 Menu {
                     Button { selecting = true } label: { Label("Seleziona", systemImage: "checkmark.circle") }
                     Section {
+                        Button { panel = .search } label: { Label("Ricerca avanzata", systemImage: "magnifyingglass") }
+                        Button { panel = .tabs } label: { Label("Schede (\(tabs.tabs.count))", systemImage: "square.on.square") }
+                        Button { panel = .clipboard } label: { Label("Appunti", systemImage: "doc.on.clipboard") }
+                        NavigationLink { DiskUsageView(folder: folder) } label: { Label("Spazio occupato", systemImage: "chart.pie") }
+                        if !isRoot {
+                            Button { sheet = .info(folder) } label: { Label("Informazioni sulla cartella", systemImage: "info.circle") }
+                        }
+                        if DebPackage.isPackageFolder(folder) {
+                            Button { sheet = .makeDeb([folder], into: folder.deletingLastPathComponent()) } label: {
+                                Label("Crea pacchetto DEB…", systemImage: "shippingbox")
+                            }
+                        }
+                    }
+                    Section {
                         @Bindable var s = settings
                         Picker("Vista", selection: $s.gridLayout) {
                             Label("Elenco", systemImage: "list.bullet").tag(false)
@@ -238,24 +276,58 @@ struct BrowserView: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             if !selecting {
-                Menu {
-                    Button { newName = "Nuova cartella"; newFolder = true } label: { Label("Nuova cartella", systemImage: "folder.badge.plus") }
-                    Button { newName = "Nota.txt"; newText = true } label: { Label("Nuovo file di testo", systemImage: "doc.badge.plus") }
-                    Divider()
-                    Button { importing = true } label: { Label("Importa da File", systemImage: "square.and.arrow.down") }
-                    Button { showPhotos = true } label: { Label("Importa da Foto", systemImage: "photo.on.rectangle") }
-                    Button { scanning = true } label: { Label("Scansiona documento", systemImage: "doc.viewfinder") }
-                    if UIPasteboard.general.hasURLs || UIPasteboard.general.hasImages || UIPasteboard.general.hasStrings {
-                        Button { pasteSystem() } label: { Label("Incolla dagli appunti di sistema", systemImage: "list.clipboard") }
-                    }
-                    if let clip = library.clipboard {
-                        Button { pasteClipboard(into: folder, library: library) } label: {
-                            Label(clip.cut ? "Sposta qui (\(clip.urls.count))" : "Incolla (\(clip.urls.count))", systemImage: "doc.on.clipboard")
-                        }
-                    }
-                } label: { Image(systemName: "plus") }
+                Menu { createMenu } label: { Image(systemName: "plus") }
             }
         }
+    }
+
+    @ViewBuilder private var createMenu: some View {
+        Button { newName = "Nuova cartella"; newFolder = true } label: { Label("Nuova cartella", systemImage: "folder.badge.plus") }
+        Button { newName = "Nota.txt"; newText = true } label: { Label("Nuovo file di testo", systemImage: "doc.badge.plus") }
+        Divider()
+        Button { importing = true } label: { Label("Importa da File", systemImage: "square.and.arrow.down") }
+        Button { showPhotos = true } label: { Label("Importa da Foto", systemImage: "photo.on.rectangle") }
+        Button { scanning = true } label: { Label("Scansiona documento", systemImage: "doc.viewfinder") }
+        if UIPasteboard.general.hasURLs || UIPasteboard.general.hasImages || UIPasteboard.general.hasStrings {
+            Button { pasteSystem() } label: { Label("Incolla dagli appunti di sistema", systemImage: "list.clipboard") }
+        }
+        if let clip = library.clipboard {
+            Button { pasteClipboard(into: folder, library: library) } label: {
+                Label(clip.cut ? "Sposta qui (\(clip.urls.count))" : "Incolla (\(clip.urls.count))", systemImage: "doc.on.clipboard")
+            }
+        }
+    }
+
+    /// Barra dei comandi con i pulsanti scelti nelle impostazioni.
+    private var commandBar: some View {
+        HStack(spacing: 6) {
+            ForEach(settings.barActions) { a in
+                switch a {
+                case .create: Menu { createMenu } label: { barLabel(a.label, a.symbol) }.buttonStyle(.plain)
+                case .favorites:
+                    Menu {
+                        ForEach(library.favorites, id: \.self) { rel in
+                            let u = Workspace.url(forRelative: rel)
+                            Button(u.lastPathComponent) { library.pendingOpen = u }
+                        }
+                        if library.favorites.isEmpty { Text("Nessun preferito") }
+                    } label: { barLabel(a.label, a.symbol) }.buttonStyle(.plain)
+                case .usage: NavigationLink { DiskUsageView(folder: folder) } label: { barLabel(a.label, a.symbol) }.buttonStyle(.plain)
+                case .tabs: barButton(tabs.tabs.count > 1 ? "Schede (\(tabs.tabs.count))" : a.label, a.symbol) { panel = .tabs }
+                case .clipboard:
+                    barButton(library.clipboard.map { "Appunti (\($0.urls.count))" } ?? a.label, a.symbol) { panel = .clipboard }
+                case .search: barButton(a.label, a.symbol) { panel = .search }
+                case .select: barButton(a.label, a.symbol) { selecting = true }
+                case .layout: barButton(a.label, settings.gridLayout ? "list.bullet" : "square.grid.2x2") { settings.gridLayout.toggle() }
+                case .hidden: barButton(a.label, settings.showHiddenFiles ? "eye.slash" : "eye") { settings.showHiddenFiles.toggle() }
+                case .home: barButton(a.label, a.symbol) { tabs.open(Workspace.documents) }
+                }
+            }
+        }
+        .padding(8)
+        .liquidGlassCard(cornerRadius: 26)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 6)
     }
 
     private var selectionBar: some View {
@@ -272,7 +344,22 @@ struct BrowserView: View {
                 barButton("Estrai", "arrow.up.bin") { extractMany(urls.filter(ArchiveService.isArchive)) }
             }
             barButton("Sposta", "folder") { sheet = .move(urls, copy: false) }.disabled(!enabled)
-            barButton("Condividi", "square.and.arrow.up") { sheet = .share(urls) }.disabled(!enabled)
+            Menu {
+                Button { library.clipboard = (urls, false); endSelection(); library.showToast("Copiati negli Appunti") } label: { Label("Copia", systemImage: "doc.on.clipboard") }
+                Button { library.clipboard = (urls, true); endSelection(); library.showToast("Pronti per essere spostati") } label: { Label("Taglia", systemImage: "scissors") }
+                if library.clipboard != nil {
+                    Button { library.addToClipboard(urls); endSelection() } label: { Label("Aggiungi agli Appunti", systemImage: "plus.rectangle.on.rectangle") }
+                }
+                Button { sheet = .move(urls, copy: true) } label: { Label("Copia in…", systemImage: "doc.on.doc") }
+                Button { sheet = .batchRename(ordered) } label: { Label("Rinomina…", systemImage: "pencil") }
+                Button { sheet = .permissions(urls) } label: { Label("Permessi…", systemImage: "lock.rectangle") }
+                Button { createLinks(to: urls, in: folder, library: library); endSelection() } label: { Label("Crea collegamenti", systemImage: "link") }
+                Button { sheet = .makeDeb(ordered, into: folder) } label: { Label("Crea pacchetto DEB…", systemImage: "shippingbox") }
+                Button { sheet = .export(urls) } label: { Label("Salva in File…", systemImage: "folder.badge.plus") }
+                Button { sheet = .share(urls) } label: { Label("Condividi", systemImage: "square.and.arrow.up") }
+            } label: { barLabel("Altro", "ellipsis.circle") }
+            .buttonStyle(.plain)
+            .disabled(!enabled)
             barButton("Elimina", "trash") { confirmDelete = urls }.disabled(!enabled)
         }
         .padding(8)
@@ -282,15 +369,25 @@ struct BrowserView: View {
     }
 
     private func barButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: symbol).font(.system(size: 17, weight: .semibold))
-                Text(title).font(.system(size: 10, weight: .semibold, design: .rounded))
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
+        Button(action: action) { barLabel(title, symbol) }.buttonStyle(.plain)
+    }
+
+    private func barLabel(_ title: String, _ symbol: String) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).frame(height: 20)
+            Text(title).font(.system(size: 10, weight: .semibold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
         }
-        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+    }
+
+    /// Elementi scelti, nell'ordine in cui compaiono a schermo (conta per la numerazione).
+    private var ordered: [URL] { shown.map(\.url).filter(selection.contains) }
+
+    private func endSelection() {
+        selecting = false
+        selection.removeAll()
     }
 
     // MARK: Dati
@@ -298,7 +395,12 @@ struct BrowserView: View {
     private func reload() {
         let fm = FileManager.default
         let opts: FileManager.DirectoryEnumerationOptions = settings.showHiddenFiles ? [] : [.skipsHiddenFiles]
-        let urls = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: opts)) ?? []
+        let urls: [URL]
+        do { urls = try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: opts) } catch {
+            urls = []
+            // cartella eliminata o permessi tolti: meglio dirlo che mostrarla vuota
+            if fm.fileExists(atPath: folder.path) { library.errorMessage = error.localizedDescription }
+        }
         var list = urls.filter { !(isRoot && $0.lastPathComponent == "Inbox") }.map(FileItem.load)
         let asc = settings.sortAscending
         list.sort { a, b in

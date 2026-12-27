@@ -5,6 +5,7 @@ import LocalAuthentication
 struct iZetaApp: App {
     @State private var settings = AppSettings()
     @State private var library = LibraryStore()
+    @State private var tabs = BrowserTabs()
 
     init() {
         Workspace.cleanTemporaryFiles()
@@ -18,7 +19,13 @@ struct iZetaApp: App {
             RootView()
                 .environment(settings)
                 .environment(library)
+                .environment(tabs)
                 .onOpenURL { url in
+                    if let target = IzetaLink.resolve(url) {
+                        if FileManager.default.fileExists(atPath: target.path) { library.pendingOpen = target }
+                        else { library.errorMessage = "Il file indicato dal link non esiste più." }
+                        return
+                    }
                     guard url.isFileURL else { return }
                     Task { await library.receive(url) }
                 }
@@ -59,7 +66,7 @@ struct RootView: View {
         return 0
     }()
     @State private var locked = UserDefaults.standard.bool(forKey: "biometricLock")
-    @State private var filesPath = NavigationPath()
+    @Environment(BrowserTabs.self) private var tabs
 
     var body: some View {
         @Bindable var library = library
@@ -67,12 +74,13 @@ struct RootView: View {
             AppGlassBackground()
 
             TabView(selection: $selection) {
-                NavigationStack(path: $filesPath) {
+                NavigationStack(path: tabs.pathBinding) {
                     BrowserView(folder: Workspace.documents)
                         .navigationDestination(for: URL.self) { url in
                             DestinationView(url: url)
                         }
                 }
+                .id(tabs.currentID)
                 .tabItem { Label("File", systemImage: "folder.fill") }
                 .tag(0)
 
@@ -89,6 +97,12 @@ struct RootView: View {
                     .tag(3)
             }
             .tint(Color.izetaAccent)
+
+            if library.pendingTransfer != nil {
+                ConflictPanel()
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    .zIndex(4)
+            }
 
             if let op = library.operation {
                 OperationHUD(operation: op)
@@ -115,6 +129,7 @@ struct RootView: View {
         }
         .animation(.spring(duration: 0.35), value: library.operation?.id)
         .animation(.spring(duration: 0.35), value: library.toast)
+        .animation(.spring(duration: 0.35), value: library.pendingTransfer?.id)
         .alert("Errore", isPresented: Binding(get: { library.errorMessage != nil }, set: { if !$0 { library.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -143,17 +158,7 @@ struct RootView: View {
     /// Apre un file o una cartella nella scheda File, ricostruendo il percorso.
     private func openInFiles(_ url: URL) {
         selection = 0
-        var path = NavigationPath()
-        let rel = Workspace.relativePath(url.deletingLastPathComponent())
-        if !rel.isEmpty && !rel.hasPrefix("/") {
-            var cur = Workspace.documents
-            for comp in rel.split(separator: "/") {
-                cur = cur.appendingPathComponent(String(comp), isDirectory: true)
-                path.append(cur)
-            }
-        }
-        path.append(url)
-        filesPath = path
+        tabs.open(url)
         library.noteOpened(url)
     }
 }
@@ -163,13 +168,15 @@ struct DestinationView: View {
     let url: URL
 
     var body: some View {
-        let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+        // un collegamento simbolico apre l'elemento a cui porta
+        let real = Symlinks.target(of: url) == nil ? url : url.resolvingSymlinksInPath()
+        let isDir = (try? real.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
         if isDir {
-            BrowserView(folder: url)
-        } else if ArchiveService.isArchiveContent(url) {
-            ArchiveView(url: url)
+            BrowserView(folder: real)
+        } else if ArchiveService.isArchiveContent(real) {
+            ArchiveView(url: real)
         } else {
-            FileViewer(url: url)
+            FileViewer(url: real)
         }
     }
 }

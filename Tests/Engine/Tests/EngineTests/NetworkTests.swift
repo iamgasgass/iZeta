@@ -160,6 +160,46 @@ final class NetworkTests: XCTestCase {
         } catch {}
     }
 
+    func testSFTP() async throws {
+        let port = try ftpPort("IZETA_SFTP_PORT")
+        let env = ProcessInfo.processInfo.environment
+        let key = try String(contentsOfFile: try XCTUnwrap(env["IZETA_SFTP_KEY"]), encoding: .utf8)
+        var server = RemoteServer(kind: .sftp, host: "127.0.0.1", port: port, user: NSUserName())
+        server.usesPrivateKey = true
+        // la prima volta la chiave va confermata
+        var fingerprint = ""
+        do {
+            try await SFTPFileSystem(server: server, secret: "", privateKey: key).connect()
+            XCTFail("chiave del server accettata senza conferma")
+        } catch RemoteError.untrustedHostKey(let f, let known) {
+            fingerprint = f
+            XCTAssertFalse(known)
+        }
+        XCTAssertEqual(fingerprint, try XCTUnwrap(env["IZETA_SFTP_FINGERPRINT"]))
+        server.hostKey = "SHA256:altra"
+        do {
+            try await SFTPFileSystem(server: server, secret: "", privateKey: key).connect()
+            XCTFail("chiave del server cambiata e accettata")
+        } catch { XCTAssertEqual(error as? RemoteError, .untrustedHostKey(fingerprint: fingerprint, known: true)) }
+        server.hostKey = fingerprint
+        let c = SFTPFileSystem(server: server, secret: "", privateKey: key)
+        let home = try await c.home()
+        XCTAssertTrue(home.hasPrefix("/"))
+        try await exercise(c, try XCTUnwrap(env["IZETA_SFTP_ROOT"]))
+    }
+
+    func testSMB() async throws {
+        let server = RemoteServer(kind: .smb, host: "127.0.0.1", port: try ftpPort("IZETA_SMB_PORT"), user: NSUserName())
+        let c = SMBFileSystem(server: server, password: "segreta")
+        let shares = try await c.list("/")
+        XCTAssertTrue(shares.contains { $0.name == "prova" && $0.isDirectory }, "\(shares.map(\.name))")
+        try await exercise(c, "/prova")
+        do {
+            try await SMBFileSystem(server: server, password: "no").connect()
+            XCTFail("password sbagliata accettata")
+        } catch { XCTAssertEqual(error as? RemoteError, .authentication) }
+    }
+
     func testFTPListings() throws {
         let now = ISO8601DateFormatter().date(from: "2026-03-01T12:00:00Z")!
         let u = try XCTUnwrap(FTPClient.parseListLine("-rwxr-x---   1 user  group     1234 Dec 31 23:59 un nome  doppio.txt", in: "/a", now: now))

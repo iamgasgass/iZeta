@@ -49,15 +49,44 @@ jobs:
           nohup /tmp/ftp-venv/bin/python Tests/Engine/ftp_server.py /tmp/ftp-root 2121 > /tmp/ftp.log 2>&1 &
           nohup /tmp/ftp-venv/bin/python Tests/Engine/ftp_server.py /tmp/ftp-root 2122 /tmp/ftp.pem > /tmp/ftps.log 2>&1 &
 
+      - name: Avvia server SFTP e SMB di prova
+        run: |
+          # OpenSSH di sistema, solo in locale, con una chiave creata per l'occasione
+          mkdir -p /tmp/ssh /tmp/sftp-root && chmod 700 /tmp/ssh
+          ssh-keygen -q -t ed25519 -N "" -f /tmp/ssh/host
+          ssh-keygen -q -t ed25519 -N "" -f /tmp/ssh/user
+          cp /tmp/ssh/user.pub /tmp/ssh/authorized
+          printf '%s\n' "Port 2222" "ListenAddress 127.0.0.1" "HostKey /tmp/ssh/host" "PidFile /tmp/ssh/pid" \
+            "AuthorizedKeysFile /tmp/ssh/authorized" "StrictModes no" "UsePAM no" "Subsystem sftp internal-sftp" > /tmp/ssh/config
+          /usr/sbin/sshd -f /tmp/ssh/config -E /tmp/sshd.log
+          echo "IZETA_SFTP_FINGERPRINT=$(ssh-keygen -lf /tmp/ssh/host.pub | awk '{print $2}')" >> "$GITHUB_ENV"
+          brew install samba
+          mkdir -p /tmp/smb/{root,private,state,lock,cache,pid,ncalrpc}
+          chmod 700 /tmp/smb/private
+          printf '%s\n' "[global]" "smb ports = 4450" "interfaces = 127.0.0.1" "bind interfaces only = yes" "server role = standalone" \
+            "private dir = /tmp/smb/private" "state directory = /tmp/smb/state" "lock directory = /tmp/smb/lock" "cache directory = /tmp/smb/cache" \
+            "pid directory = /tmp/smb/pid" "ncalrpc dir = /tmp/smb/ncalrpc" "log file = /tmp/smb/log" "passdb backend = tdbsam" \
+            "server min protocol = SMB2" "disable spoolss = yes" "[prova]" "path = /tmp/smb/root" "read only = no" > /tmp/smb/smb.conf
+          SMB="$(brew --prefix samba)"
+          printf 'segreta\nsegreta\n' | sudo "$SMB/bin/smbpasswd" -c /tmp/smb/smb.conf -s -a "$USER"
+          SMBD=$(ls "$SMB"/sbin/*smbd | head -1)
+          sudo "$SMBD" -s /tmp/smb/smb.conf -D
+          sleep 3
+          nc -z 127.0.0.1 2222 && nc -z 127.0.0.1 4450
+
       - name: Esegui i test
         env:
+          IZETA_SFTP_PORT: "2222"
+          IZETA_SFTP_KEY: /tmp/ssh/user
+          IZETA_SFTP_ROOT: /tmp/sftp-root
+          IZETA_SMB_PORT: "4450"
           IZETA_FTP_PORT: "2121"
           IZETA_FTPS_PORT: "2122"
         run: Tests/Engine/run.sh
 
-      - name: Registro dei server FTP
+      - name: Registro dei server
         if: failure()
-        run: tail -60 /tmp/ftp.log /tmp/ftps.log
+        run: sudo tail -60 /tmp/ftp.log /tmp/ftps.log /tmp/sshd.log /tmp/smb/log*
 
       - name: Icone composte nel log
         if: always()

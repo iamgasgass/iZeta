@@ -547,19 +547,8 @@ struct FolderPicker: View {
 
     private func pick(_ dest: URL) {
         if let onPick { onPick(dest); dismiss(); return }
-        var n = 0
-        for u in items {
-            do {
-                if copy { _ = try FileOps.copy(u, into: dest) } else {
-                    let new = try FileOps.move(u, into: dest)
-                    library.relocate(from: u, to: new)
-                }
-                n += 1
-            } catch { library.errorMessage = error.localizedDescription }
-        }
-        library.refresh()
-        library.showToast(copy ? "Copiati \(n) elementi" : "Spostati \(n) elementi")
         dismiss()
+        library.transfer(items, into: dest, move: !copy)
     }
 }
 
@@ -699,8 +688,15 @@ struct FileInfoSheet: View {
                                             + (item.isDirectory ? "" : " (\(item.size.formatted()) byte)"),
                                        symbol: "scalemass")
                         GlassDivider()
-                        GlassDetailRow(title: "Posizione", value: "iZeta/" + Workspace.relativePath(url.deletingLastPathComponent()),
-                                       symbol: "folder")
+                        GlassDetailRow(title: "Posizione", value: Workspace.displayPath(url.deletingLastPathComponent()), symbol: "folder")
+                        if let target = item.linkTarget {
+                            GlassDivider()
+                            GlassDetailRow(title: "Collegamento a", value: target, symbol: "link")
+                        }
+                        if let p = FileMode.of(url) {
+                            GlassDivider()
+                            GlassDetailRow(title: "Permessi", value: "\(p.symbolic) (\(p.octal))", symbol: "lock.rectangle")
+                        }
                         GlassDivider()
                         GlassDetailRow(title: "Creato", value: item.created.formatted(date: .long, time: .standard), symbol: "calendar.badge.plus")
                         GlassDivider()

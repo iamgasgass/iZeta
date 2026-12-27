@@ -24,6 +24,15 @@ packages:
   ArchiveCodecs:
     path: Packages/ArchiveCodecs
 
+  # Condivisioni SMB 2/3.
+  SMBClient:
+    url: https://github.com/kishikawakatsumi/SMBClient
+    exactVersion: 0.3.1
+  # SFTP. Resta alla 0.12.0: la 0.12.1 dipende da una copia non ufficiale di swift-nio-ssh.
+  Citadel:
+    url: https://github.com/orlandos-nl/Citadel
+    exactVersion: 0.12.0
+
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -56,6 +65,8 @@ targets:
         product: PLzmaSDK
       - package: ArchiveCodecs
         product: IZCodecs
+      - package: SMBClient
+      - package: Citadel
     info:
       path: Sources/iZeta/Resources/Info.plist
       properties:
@@ -80,7 +91,7 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         ITSAppUsesNonExemptEncryption: false
         NSFaceIDUsageDescription: iZeta usa Face ID per proteggere l'accesso ai tuoi file.
-        NSLocalNetworkUsageDescription: iZeta usa la rete locale per il trasferimento file via Wi-Fi.
+        NSLocalNetworkUsageDescription: iZeta usa la rete locale per il trasferimento via Wi-Fi e per i server che aggiungi tu.
         NSPhotoLibraryAddUsageDescription: iZeta salva immagini e video estratti nella libreria Foto.
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: com.rarlab.rar-archive
@@ -132,7 +143,13 @@ targets:
               - public.data
               - public.content
         NSAppTransportSecurity:
-          NSAllowsArbitraryLoads: false
+          # indirizzi scelti dall'utente: server WebDAV domestici e file da scaricare anche in HTTP
+          NSAllowsArbitraryLoads: true
+        UIBackgroundModes: [audio]
+        CFBundleURLTypes:
+          - CFBundleURLName: com.iamgasgass.izeta
+            CFBundleTypeRole: Viewer
+            CFBundleURLSchemes: [izeta]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.iamgasgass.izeta

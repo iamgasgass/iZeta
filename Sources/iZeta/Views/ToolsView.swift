@@ -6,8 +6,20 @@ struct ToolsView: View {
         GlassScreen {
             GlassSectionHeading(title: "Strumenti", subtitle: "Trasferimenti, conversioni e manutenzione.", symbol: "wand.and.stars")
                 .glassSection()
+            NavigationLink { ServersView() } label: {
+                toolRow("Server", "Sfoglia computer, NAS e server SMB, SFTP, FTP e WebDAV.", "externaldrive.badge.wifi")
+            }
+            .buttonStyle(.plain)
+            NavigationLink { DownloadsView() } label: {
+                toolRow("Scaricamenti", "Scarica un file da un indirizzo web.", "arrow.down.circle")
+            }
+            .buttonStyle(.plain)
+            NavigationLink { DiskUsageView(folder: Workspace.documents) } label: {
+                toolRow("Spazio occupato", "Scopri quali file e cartelle occupano di più.", "chart.pie")
+            }
+            .buttonStyle(.plain)
             NavigationLink { WiFiTransferView() } label: {
-                toolRow("Trasferimento Wi-Fi", "Carica e scarica file dal computer con il browser.", "wifi")
+                toolRow("Trasferimento Wi-Fi", "Dal browser del computer o come disco di rete WebDAV.", "wifi")
             }
             .buttonStyle(.plain)
             NavigationLink { ImagesToPDFView() } label: {
@@ -67,6 +79,12 @@ struct WiFiTransferView: View {
                         }
                         .glassInset()
                         .contextMenu { Button("Copia") { UIPasteboard.general.string = addr } }
+                        Text("Lo stesso indirizzo funziona come disco WebDAV: nel Finder «Vai › Connessione al server», in Windows «Connetti unità di rete».")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        if !server.password.isEmpty {
+                            GlassDetailRow(title: "Accesso", value: "Utente «\(server.user)» e la tua password", symbol: "person.badge.key")
+                        }
+                        if server.readOnly { GlassStatusPill(title: "Sola lettura", symbol: "lock") }
                     } else {
                         GlassErrorText(message: "Nessuna rete Wi-Fi rilevata.")
                     }
@@ -76,6 +94,21 @@ struct WiFiTransferView: View {
                     }
                 }
                 if let e = server.error { GlassErrorText(message: e) }
+                if !server.isRunning {
+                    GlassFieldLabel("Utente")
+                    GlassTextFieldSurface { TextField("izeta", text: $server.user).textInputAutocapitalization(.never).autocorrectionDisabled() }
+                    GlassFieldLabel("Password (vuota = accesso libero)")
+                    GlassTextFieldSurface { SecureField("Nessuna", text: $server.password).textContentType(.oneTimeCode) }
+                    if server.password.isEmpty {
+                        Label("Senza password chiunque sulla stessa rete può vedere i tuoi file.", systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+                    }
+                    Toggle("Sola lettura", isOn: $server.readOnly)
+                    HStack {
+                        Text("Porta")
+                        Spacer()
+                        TextField("8080", value: $server.port, format: .number.grouping(.never)).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90)
+                    }
+                }
                 Button {
                     if server.isRunning { server.stop() } else { server.start() }
                 } label: {
@@ -88,7 +121,7 @@ struct WiFiTransferView: View {
         .navigationTitle("Trasferimento Wi-Fi")
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
-        .onChange(of: server.uploads) { _, _ in library.refresh() }
+        .onChange(of: server.changes) { _, _ in library.refresh() }
     }
 }
 
@@ -270,12 +303,13 @@ struct FormatsView: View {
         ("Archivi: creazione", "plus.rectangle.on.folder.fill",
          ["ZIP con password AES-256 o ZipCrypto", "7Z (LZMA2) con password AES-256 e nomi dei file cifrati", "TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, TAR.LZ4", "Apple Archive (LZFSE)",
           "GZ, BZ2, XZ, ZST, LZ4, LZFSE per singoli file", "Tre livelli di compressione e divisione in parti",
-          "Modifica degli ZIP: aggiungi, rinomina, elimina senza ricomprimere", "Conversione tra formati"]),
+          "Pacchetti DEB da una cartella", "Modifica degli ZIP: aggiungi, rinomina, elimina senza ricomprimere", "Conversione tra formati"]),
         ("Documenti e media", "doc.richtext.fill",
          ["PDF (con annotazioni), Word, Excel, PowerPoint, Pages, Numbers, Keynote, RTF",
           "Immagini: JPG, PNG, HEIC, GIF, WebP, TIFF, RAW, SVG", "Video: MP4, MOV, M4V, 3GP; audio: MP3, AAC, M4A, WAV, AIFF, FLAC",
           "Modelli 3D e AR: USDZ, Reality, OBJ, STL", "Testo e codice con modifica: TXT, MD, JSON, XML, YAML, CSV, plist, sorgenti",
-          "Qualsiasi altro file: vista esadecimale"]),
+          "Database SQLite, property list e JSON ad albero", "Eseguibili Mach-O e cataloghi Assets.car", "Pagine HTML, SVG e archivi web",
+          "Qualsiasi altro file: vista e modifica esadecimale"]),
     ]
 
     var body: some View {

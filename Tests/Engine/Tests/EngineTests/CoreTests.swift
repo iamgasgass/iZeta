@@ -23,15 +23,15 @@ final class CoreTests: XCTestCase {
     private func text(_ path: String) -> String? { try? String(contentsOf: work.appendingPathComponent(path), encoding: .utf8) }
 
     func testPermissions() throws {
-        XCTAssertEqual(FilePermissions(mode: 0o755).symbolic, "rwxr-xr-x")
-        XCTAssertEqual(FilePermissions(mode: 0o4755).symbolic, "rwsr-xr-x")
-        XCTAssertEqual(FilePermissions(mode: 0o1666).symbolic, "rw-rw-rwT")
-        XCTAssertEqual(FilePermissions(octal: "644")?.octal, "644")
-        XCTAssertNil(FilePermissions(octal: "888"))
+        XCTAssertEqual(FileMode(mode: 0o755).symbolic, "rwxr-xr-x")
+        XCTAssertEqual(FileMode(mode: 0o4755).symbolic, "rwsr-xr-x")
+        XCTAssertEqual(FileMode(mode: 0o1666).symbolic, "rw-rw-rwT")
+        XCTAssertEqual(FileMode(octal: "644")?.octal, "644")
+        XCTAssertNil(FileMode(octal: "888"))
         let f = try write("x", "a/b/c.txt")
-        XCTAssertEqual(try FilePermissions.apply(FilePermissions(mode: 0o640), to: work.appendingPathComponent("a"), recursive: true), 3)
-        XCTAssertEqual(FilePermissions.of(f)?.octal, "640")
-        XCTAssertEqual(FilePermissions.of(work.appendingPathComponent("a/b"))?.octal, "750")
+        XCTAssertEqual(try FileMode.apply(FileMode(mode: 0o640), to: work.appendingPathComponent("a"), recursive: true), 3)
+        XCTAssertEqual(FileMode.of(f)?.octal, "640")
+        XCTAssertEqual(FileMode.of(work.appendingPathComponent("a/b"))?.octal, "750")
     }
 
     func testSymlinks() throws {

@@ -36,8 +36,15 @@ enum Workspace {
         return p.hasPrefix(base + "/") ? String(p.dropFirst(base.count + 1)) : p
     }
 
+    /// Percorso leggibile: "iZeta/Cartella" oppure quello completo per le cartelle esterne.
+    static func displayPath(_ url: URL) -> String {
+        let rel = relativePath(url)
+        return rel.hasPrefix("/") ? rel : (rel.isEmpty ? "iZeta" : "iZeta/" + rel)
+    }
+
     static func url(forRelative rel: String) -> URL {
-        rel.isEmpty ? documents : documents.appendingPathComponent(rel)
+        // i percorsi assoluti indicano elementi fuori dalla libreria (cartelle esterne)
+        rel.hasPrefix("/") ? URL(fileURLWithPath: rel) : (rel.isEmpty ? documents : documents.appendingPathComponent(rel))
     }
 
     static func cleanTemporaryFiles() {

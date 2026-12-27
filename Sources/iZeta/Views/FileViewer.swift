@@ -13,13 +13,25 @@ struct FileViewer: View {
     @Environment(LibraryStore.self) private var library
 
     enum Mode: String, CaseIterable, Identifiable {
-        case auto, text, hex
+        case auto, text, hex, strings, system
         var id: String { rawValue }
-        var label: String { self == .auto ? "Anteprima" : (self == .text ? "Testo" : "Esadecimale") }
+        var label: String {
+            switch self {
+            case .auto: return "Automatica"
+            case .text: return "Testo"
+            case .hex: return "Esadecimale"
+            case .strings: return "Testi nel file"
+            case .system: return "Anteprima di iOS"
+            }
+        }
     }
 
     private var kind: FileKind { FileKind.of(url) }
-    private var inLibrary: Bool { FileOps.isInside(url, Workspace.documents) }
+    private var inLibrary: Bool { Workspace.isEditable(url) }
+
+    /// Visualizzatore scelto guardando estensione e contenuto.
+    private enum Special { case plist, database, machO, catalog, image, media, web, standard }
+    @State private var special: Special?
 
     var body: some View {
         content
@@ -44,6 +56,9 @@ struct FileViewer: View {
                                 Label("Comprimi…", systemImage: "archivebox")
                             }
                             Button { sheet = .info(url) } label: { Label("Informazioni", systemImage: "info.circle") }
+                            if let link = IzetaLink.make(for: url) {
+                                Button { UIPasteboard.general.url = link; library.showToast("Link copiato") } label: { Label("Copia link iZeta", systemImage: "link.circle") }
+                            }
                         }
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
@@ -51,40 +66,63 @@ struct FileViewer: View {
             .fileSheets($sheet)
             .navigationDestination(isPresented: $asArchive) { ArchiveView(url: url) }
             .onAppear { if inLibrary { library.noteOpened(url) } }
+            .task(id: url) { special = Self.detect(url, kind) }
     }
 
     @ViewBuilder private var content: some View {
         switch effectiveMode {
-        case .hex: HexViewer(url: url)
+        case .hex: HexViewer(url: url, editable: inLibrary)
+        case .strings: HexStringsView(url: url)
+        case .system: QuickLookView(urls: [url]).ignoresSafeArea(edges: .bottom)
         case .text: TextFileEditor(url: url, editable: inLibrary)
         case .auto:
             if forceQuickLook { QuickLookView(urls: [url]).ignoresSafeArea(edges: .bottom) }
-            else {
-                switch kind {
-                case .text, .code, .json, .plist: TextFileEditor(url: url, editable: inLibrary, pretty: kind == .json || kind == .plist)
-                case .markdown: MarkdownViewer(url: url, editable: inLibrary)
-                case .csv: CSVViewer(url: url)
-                case .pdf: PDFViewer(url: url).ignoresSafeArea(edges: .bottom)
-                default:
-                    if kind == .other && !QLPreviewController.canPreview(url as QLPreviewItem) { HexViewer(url: url) }
-                    else { QuickLookView(urls: siblings).ignoresSafeArea(edges: .bottom) }
+            else if let special {
+                switch special {
+                case .plist: PlistEditorView(url: url, editable: inLibrary)
+                case .database: SQLiteBrowserView(url: url, editable: inLibrary)
+                case .machO: MachOView(url: url)
+                case .catalog: AssetCatalogView(url: url)
+                case .image: ImageGalleryView(url: url)
+                case .media: MediaPlayerView(url: url)
+                case .web: WebFileViewer(url: url)
+                case .standard: standard
                 }
             }
         }
     }
 
+    @ViewBuilder private var standard: some View {
+        switch kind {
+        case .text, .code, .json: TextFileEditor(url: url, editable: inLibrary)
+        case .markdown: MarkdownViewer(url: url, editable: inLibrary)
+        case .csv: CSVViewer(url: url)
+        case .pdf: PDFViewer(url: url).ignoresSafeArea(edges: .bottom)
+        default:
+            if kind == .other && !QLPreviewController.canPreview(url as QLPreviewItem) { HexViewer(url: url, editable: inLibrary) }
+            else { QuickLookView(urls: [url]).ignoresSafeArea(edges: .bottom) }
+        }
+    }
+
     private var effectiveMode: Mode { mode }
 
-    /// Per immagini e video: scorre tra i file dello stesso tipo nella cartella.
-    private var siblings: [URL] {
-        guard [.image, .video].contains(kind) else { return [url] }
-        let dir = url.deletingLastPathComponent()
-        let all = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [])
-            .filter { [.image, .video].contains(FileKind.of($0)) }
-            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-        let target = FileOps.canonicalPath(url)
-        guard let i = all.firstIndex(where: { FileOps.canonicalPath($0) == target }) else { return [url] }
-        return Array(all[i...] + all[..<i])
+    private static func detect(_ url: URL, _ kind: FileKind) -> Special {
+        let ext = url.pathExtension.lowercased()
+        if ext == "car" { return .catalog }
+        if ext == "svg" || kind == .web { return .web }
+        switch kind {
+        case .plist: return .plist
+        case .image: return .image
+        case .video, .audio: return .media
+        case .database, .other:
+            if SQLiteDatabase.isDatabase(url) { return .database }
+            if MachOInfo.isMachO(url) { return .machO }
+            if ["qta", "caf", "amr", "opus"].contains(ext) { return .media }
+            // property list con estensioni proprie (per esempio .strings binari, .sfl, .mobileconfig)
+            if let h = try? FileHandle(forReadingFrom: url), let d = try? h.read(upToCount: 8), d == Data("bplist00".utf8) { return .plist }
+            return .standard
+        default: return .standard
+        }
     }
 
     private func saveToLibrary() {
@@ -172,105 +210,6 @@ enum TextDecoding {
             }
         }
         return nil
-    }
-}
-
-struct TextFileEditor: View {
-    let url: URL
-    var editable = true
-    var pretty = false
-    @State private var text = ""
-    @State private var original = ""
-    @State private var encoding: String.Encoding = .utf8
-    @State private var binary = false
-    @State private var truncated = false
-    @State private var fontSize: CGFloat = 15
-    @State private var monospaced = true
-    @State private var find = ""
-    @State private var editing = false
-    @Environment(LibraryStore.self) private var library
-
-    var body: some View {
-        ZStack {
-            AppGlassBackground()
-            if binary {
-                GlassScreen {
-                    GlassEmptyState(symbol: "questionmark.square.dashed", title: "File binario",
-                                    message: "Il contenuto non è testo. Usa la vista Esadecimale dal menu.")
-                }
-            } else {
-                VStack(spacing: 10) {
-                    if truncated {
-                        GlassStatusPill(title: "Mostrati i primi 5 MB (sola lettura)", symbol: "scissors")
-                    }
-                    if !find.isEmpty {
-                        GlassStatusPill(title: "\(occurrences) risultati per «\(find)»", symbol: "magnifyingglass")
-                    }
-                    TextEditor(text: $text)
-                        .font(monospaced ? .system(size: fontSize, design: .monospaced) : .system(size: fontSize))
-                        .scrollContentBackground(.hidden)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                        .disabled(!editable || truncated || !editing)
-                        .padding(10)
-                        .liquidGlassCard(cornerRadius: 22, shadow: false)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-            }
-        }
-        .searchable(text: $find, prompt: "Trova nel testo")
-        .toolbar {
-            ToolbarItemGroup(placement: .bottomBar) {
-                Button { fontSize = max(9, fontSize - 1) } label: { Image(systemName: "textformat.size.smaller") }
-                Button { fontSize = min(32, fontSize + 1) } label: { Image(systemName: "textformat.size.larger") }
-                Button { monospaced.toggle() } label: { Image(systemName: monospaced ? "textformat" : "chevron.left.forwardslash.chevron.right") }
-                Spacer()
-                Text(stats).font(.caption2).foregroundStyle(.secondary)
-                Spacer()
-                if editable && !truncated && !binary {
-                    if editing {
-                        Button("Salva", action: save).disabled(text == original)
-                    } else {
-                        Button("Modifica") { editing = true }
-                    }
-                }
-            }
-        }
-        .task(id: url) { load() }
-    }
-
-    private var occurrences: Int { find.isEmpty ? 0 : text.lowercased().components(separatedBy: find.lowercased()).count - 1 }
-    private var stats: String {
-        let lines = text.reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
-        return "\(lines) righe · \(text.count) caratteri"
-    }
-
-    private func load() {
-        guard let h = try? FileHandle(forReadingFrom: url) else { return }
-        defer { try? h.close() }
-        let limit = 5 << 20
-        let data = (try? h.read(upToCount: limit + 1)) ?? Data()
-        truncated = data.count > limit
-        let slice = data.prefix(limit)
-        if pretty, !truncated, let p = TextDecoding.pretty(slice, url: url) {
-            text = p; original = p; encoding = .utf8
-            return
-        }
-        guard let (s, enc) = TextDecoding.decode(slice) else { binary = true; return }
-        text = s; original = s; encoding = enc
-    }
-
-    private func save() {
-        do {
-            guard let d = text.data(using: encoding) ?? text.data(using: .utf8) else { return }
-            try d.write(to: url, options: .atomic)
-            original = text
-            editing = false
-            library.showToast("Salvato")
-        } catch {
-            library.errorMessage = error.localizedDescription
-        }
     }
 }
 
@@ -369,57 +308,6 @@ struct CSVViewer: View {
         }
         if !field.isEmpty || !row.isEmpty { row.append(field); out.append(row) }
         rows = out
-    }
-}
-
-/// Vista esadecimale a pagine da 4 KB.
-struct HexViewer: View {
-    let url: URL
-    @State private var page = 0
-    @State private var lines: [String] = []
-    @State private var size: UInt64 = 0
-    private let pageSize = 4096
-
-    var body: some View {
-        ZStack {
-            AppGlassBackground()
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
-                        Text(l).font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled)
-                    }
-                }
-                .padding(14)
-                .liquidGlassCard(cornerRadius: 18, shadow: false)
-                .padding(12)
-            }
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .bottomBar) {
-                Button { page = max(0, page - 1) } label: { Image(systemName: "chevron.left") }.disabled(page == 0)
-                Spacer()
-                Text("Pagina \(page + 1) di \(max(1, Int((size + UInt64(pageSize) - 1) / UInt64(pageSize))))")
-                    .font(.caption).monospacedDigit()
-                Spacer()
-                Button { page += 1 } label: { Image(systemName: "chevron.right") }
-                    .disabled(UInt64((page + 1) * pageSize) >= size)
-            }
-        }
-        .task(id: page) { load() }
-    }
-
-    private func load() {
-        guard let f = try? RandomAccessFile(url: url) else { return }
-        size = f.size
-        let start = UInt64(page * pageSize)
-        guard start < size, let d = try? f.read(at: start, count: Int(min(UInt64(pageSize), size - start))) else { lines = []; return }
-        let bytes = [UInt8](d)
-        lines = stride(from: 0, to: bytes.count, by: 16).map { i in
-            let chunk = bytes[i..<min(i + 16, bytes.count)]
-            let hex = chunk.map { String(format: "%02X", $0) }.joined(separator: " ")
-            let ascii = String(chunk.map { (32...126).contains($0) ? Character(UnicodeScalar($0)) : "." })
-            return String(format: "%08llX  ", start + UInt64(i)) + hex.padding(toLength: 48, withPad: " ", startingAt: 0) + " " + ascii
-        }
     }
 }
 

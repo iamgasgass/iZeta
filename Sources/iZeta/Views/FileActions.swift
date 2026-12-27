@@ -12,6 +12,10 @@ enum FileSheet: Identifiable {
     case rename(URL)
     case convert(URL, password: String?)
     case split(URL)
+    case permissions([URL])
+    case batchRename([URL])
+    case makeDeb([URL], into: URL)
+    case debInfo(URL)
 
     var id: String {
         switch self {
@@ -24,6 +28,10 @@ enum FileSheet: Identifiable {
         case .rename(let u): return "r" + u.path
         case .convert(let u, _): return "v" + u.path
         case .split(let u): return "p" + u.path
+        case .permissions(let u): return "a" + u.map(\.path).joined()
+        case .batchRename(let u): return "b" + u.map(\.path).joined()
+        case .makeDeb(let u, _): return "d" + u.map(\.path).joined()
+        case .debInfo(let u): return "n" + u.path
         }
     }
 }
@@ -43,6 +51,10 @@ extension View {
             case .convert(let url, let password):
                 CompressSheet(sources: [url], destinationFolder: url.deletingLastPathComponent(), converting: true, sourcePassword: password)
             case .split(let url): SplitSheet(url: url).presentationDetents([.medium, .large])
+            case .permissions(let urls): PermissionsSheet(urls: urls)
+            case .batchRename(let urls): BatchRenameSheet(urls: urls)
+            case .makeDeb(let urls, let dir): MakeDebSheet(sources: urls, destinationFolder: dir)
+            case .debInfo(let url): DebInfoSheet(url: url)
             }
         }
     }
@@ -139,6 +151,7 @@ struct FileContextMenu: View {
     var onDelete: () -> Void
     @Environment(LibraryStore.self) private var library
     @Environment(AppSettings.self) private var settings
+    @Environment(BrowserTabs.self) private var tabs
 
     var body: some View {
         let folder = item.url.deletingLastPathComponent()
@@ -176,6 +189,9 @@ struct FileContextMenu: View {
             Button { library.clipboard = ([item.url], false); library.showToast("Copiato negli appunti") } label: {
                 Label("Copia", systemImage: "doc.on.clipboard")
             }
+            if library.clipboard != nil {
+                Button { library.addToClipboard([item.url]) } label: { Label("Aggiungi agli Appunti", systemImage: "plus.rectangle.on.rectangle") }
+            }
             Button { library.clipboard = ([item.url], true); library.showToast("Pronto per essere spostato") } label: {
                 Label("Taglia", systemImage: "scissors")
             }
@@ -187,6 +203,28 @@ struct FileContextMenu: View {
                     : Label("Aggiungi ai preferiti", systemImage: "star")
             }
             Button { sheet = .info(item.url) } label: { Label("Informazioni", systemImage: "info.circle") }
+            Menu {
+                if item.isDirectory {
+                    Button { tabs.newTab(at: item.url) } label: { Label("Apri in una nuova scheda", systemImage: "square.on.square") }
+                }
+                Button { sheet = .permissions([item.url]) } label: { Label("Permessi…", systemImage: "lock.rectangle") }
+                Button { createLinks(to: [item.url], in: folder, library: library) } label: { Label("Crea collegamento", systemImage: "link") }
+                Button { sheet = .makeDeb([item.url], into: folder) } label: { Label("Crea pacchetto DEB…", systemImage: "shippingbox") }
+                if DebPackage.isPackage(item.url) {
+                    Button { sheet = .debInfo(item.url) } label: { Label("Info pacchetto", systemImage: "shippingbox.circle") }
+                    Button { unpackDeb(item.url, library: library) } label: { Label("Scomponi pacchetto", systemImage: "shippingbox.and.arrow.backward") }
+                }
+                Button {
+                    UIPasteboard.general.string = item.url.path
+                    library.showToast("Percorso copiato")
+                } label: { Label("Copia percorso", systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
+                if let link = IzetaLink.make(for: item.url) {
+                    Button {
+                        UIPasteboard.general.url = link
+                        library.showToast("Link copiato")
+                    } label: { Label("Copia link iZeta", systemImage: "link.circle") }
+                }
+            } label: { Label("Altro", systemImage: "ellipsis") }
         }
         if item.isDirectory {
             Menu {
@@ -231,23 +269,42 @@ func deleteItems(_ urls: [URL], library: LibraryStore, settings: AppSettings) {
 @MainActor
 func pasteClipboard(into folder: URL, library: LibraryStore) {
     guard let clip = library.clipboard else { return }
-    var count = 0
-    for u in clip.urls {
-        do {
-            if clip.cut {
-                let dst = try FileOps.move(u, into: folder)
-                library.relocate(from: u, to: dst)
-            } else {
-                _ = try FileOps.copy(u, into: folder)
-            }
-            count += 1
-        } catch {
-            library.errorMessage = error.localizedDescription
+    library.transfer(clip.urls, into: folder, move: clip.cut) {
+        // un taglio si incolla una volta sola; una copia resta negli Appunti
+        if clip.cut { library.clipboard = nil }
+    }
+}
+
+/// Crea collegamenti simbolici relativi agli elementi indicati.
+@MainActor
+func createLinks(to urls: [URL], in folder: URL, library: LibraryStore) {
+    do {
+        for u in urls { try Symlinks.create(to: u, in: folder) }
+        library.showToast(urls.count == 1 ? "Collegamento creato" : "Creati \(urls.count) collegamenti")
+    } catch { library.errorMessage = error.localizedDescription }
+    library.refresh()
+}
+
+/// Scompone un .deb in una cartella modificabile, con i dati del pacchetto in DEBIAN.
+@MainActor
+func unpackDeb(_ url: URL, library: LibraryStore) {
+    Task {
+        _ = await library.run("Scomposizione di \(url.lastPathComponent)", symbol: "shippingbox.fill") { progress in
+            let dst = FileOps.uniqueURL(url.deletingPathExtension())
+            try DebPackage.unpack(url, to: dst, progress: progress)
+            return "Creata la cartella «\(dst.lastPathComponent)»"
         }
     }
-    if clip.cut { library.clipboard = nil }
-    library.refresh()
-    library.showToast("Incollati \(count) elementi")
+}
+
+extension LibraryStore {
+    /// Aggiunge elementi a quelli già negli Appunti.
+    func addToClipboard(_ urls: [URL]) {
+        var clip = clipboard ?? (urls: [], cut: false)
+        for u in urls where !clip.urls.contains(where: { FileOps.sameLocation($0, u) }) { clip.urls.append(u) }
+        clipboard = clip
+        showToast("\(clip.urls.count) elementi negli Appunti")
+    }
 }
 
 struct ShareSheet: UIViewControllerRepresentable {
