@@ -92,7 +92,8 @@ final class NetworkTests: XCTestCase {
         let p = ArchiveProgress()
         let dir = RemotePath.join(base, "prova \(UUID().uuidString.prefix(6)) è")
         try await fs.makeDirectory(dir)
-        XCTAssertTrue(try await fs.list(base).contains { $0.path.precomposedStringWithCanonicalMapping == dir.precomposedStringWithCanonicalMapping && $0.isDirectory })
+        let present = try await fs.list(base)
+        XCTAssertTrue(present.contains { $0.path.precomposedStringWithCanonicalMapping == dir.precomposedStringWithCanonicalMapping && $0.isDirectory })
         let local = work.appendingPathComponent("albero", isDirectory: true)
         try fm.createDirectory(at: local.appendingPathComponent("sotto"), withIntermediateDirectories: true)
         let big = Data((0..<2_000_000).map { UInt8(truncatingIfNeeded: $0 &* 7) })
@@ -114,7 +115,8 @@ final class NetworkTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: got.appendingPathComponent("sotto/grande #1 100%.bin")), big)
         XCTAssertEqual(try Data(contentsOf: got.appendingPathComponent("vuoto.txt")).count, 0)
         try await fs.removeTree(RemoteEntry(path: dir, isDirectory: true), progress: p)
-        XCTAssertFalse(try await fs.list(base).contains { $0.name.hasPrefix("prova ") })
+        let left = try await fs.list(base)
+        XCTAssertFalse(left.contains { $0.name.hasPrefix("prova ") })
         await fs.disconnect()
     }
 

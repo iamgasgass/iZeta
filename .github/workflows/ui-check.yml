@@ -108,7 +108,10 @@ jobs:
           sleep 10
           shot shots/7-impostazioni-scuro.png
           xcrun simctl ui "$UDID" appearance light
-          for v in "8-archivio:-OpenFile Esempio.zip" "9-comprimi:-ShowCompress"; do
+          for v in "8-archivio:-OpenFile Esempio.zip" "9-comprimi:-ShowCompress" \
+                   "10-plist:-OpenFile Esempi/preferenze.plist" "11-codice:-OpenFile Esempi/saluto.swift" \
+                   "12-database:-OpenFile Esempi/rubrica.sqlite" "13-foto:-OpenFile Foto.jpg" "14-esempi:-OpenFile Esempi" \
+                   "15-crea-deb:-ShowMakeDeb" "16-server:-StartTab 2 -ShowServer" "17-recenti:-StartTab 1" "18-strumenti:-StartTab 2"; do
             xcrun simctl terminate "$UDID" $BUNDLE
             xcrun simctl launch "$UDID" $BUNDLE -gridLayout NO ${v#*:}
             sleep 10

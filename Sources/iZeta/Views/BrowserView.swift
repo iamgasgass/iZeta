@@ -65,6 +65,9 @@ struct BrowserView: View {
                 if isRoot && ProcessInfo.processInfo.arguments.contains("-ShowCompress") {
                     sheet = .compress([folder.appendingPathComponent("Progetti"), folder.appendingPathComponent("Leggimi.txt")], into: folder)
                 }
+                if isRoot && ProcessInfo.processInfo.arguments.contains("-ShowMakeDeb") {
+                    sheet = .makeDeb([folder.appendingPathComponent("Progetti")], into: folder)
+                }
             }
             #endif
             .fileSheets($sheet)

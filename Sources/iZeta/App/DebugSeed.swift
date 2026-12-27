@@ -1,5 +1,6 @@
 #if DEBUG
 import UIKit
+import SQLite3
 import QuickLookThumbnailing
 
 /// Solo nelle build Debug: con l'argomento di avvio `-SeedSampleFiles` crea file di esempio in
@@ -46,6 +47,40 @@ enum DebugSeed {
             ("Documento PDF" as NSString).draw(at: CGPoint(x: 40, y: 40), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 24)])
         }
         try? pdf.write(to: docs.appendingPathComponent("Documento.pdf"))
+
+        // file per i visualizzatori e per la creazione dei pacchetti
+        let ex = docs.appendingPathComponent("Esempi")
+        let pkg = ex.appendingPathComponent("Pacchetto")
+        try? fm.createDirectory(at: pkg.appendingPathComponent("DEBIAN"), withIntermediateDirectories: true)
+        try? fm.createDirectory(at: pkg.appendingPathComponent("usr/share/doc"), withIntermediateDirectories: true)
+        try? Data("Package: com.esempio.prova\nName: Prova\nVersion: 1.0\nArchitecture: iphoneos-arm64\nMaintainer: Esempio\nSection: Utilities\nDescription: Pacchetto di esempio\n".utf8)
+            .write(to: pkg.appendingPathComponent("DEBIAN/control"))
+        try? Data("Ciao\n".utf8).write(to: pkg.appendingPathComponent("usr/share/doc/leggimi.txt"))
+        let plist: [String: Any] = ["Nome": "Esempio", "Attivo": true, "Conteggio": 42, "Valore": 3.5, "Data": Date(timeIntervalSince1970: 1_700_000_000),
+                                    "Elenco": ["uno", "due", "tre"], "Opzioni": ["Lingua": "it", "Tema": "scuro"]]
+        try? PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0).write(to: ex.appendingPathComponent("preferenze.plist"))
+        try? Data("""
+        import Foundation
+
+        /// Saluta una persona.
+        struct Saluto {
+            let nome: String
+            var volte = 3
+
+            func esegui() {
+                for i in 1...volte {
+                    print("Ciao \\(nome), \\(i)") // stampa
+                }
+            }
+        }
+
+        Saluto(nome: "mondo").esegui()
+        """.utf8).write(to: ex.appendingPathComponent("saluto.swift"))
+        var db: OpaquePointer?
+        if sqlite3_open(ex.appendingPathComponent("rubrica.sqlite").path, &db) == SQLITE_OK {
+            sqlite3_exec(db, "CREATE TABLE persone(id INTEGER PRIMARY KEY, nome TEXT, eta INTEGER); INSERT INTO persone(nome, eta) VALUES('Anna', 31),('Luca', 27),('Sara', NULL);", nil, nil, nil)
+        }
+        sqlite3_close(db)
 
         Task { @MainActor in
             var lines: [String] = []

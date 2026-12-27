@@ -2,6 +2,10 @@ import SwiftUI
 import PhotosUI
 
 struct ToolsView: View {
+    #if DEBUG
+    @State private var sampleServer = ProcessInfo.processInfo.arguments.contains("-ShowServer")
+    #endif
+
     var body: some View {
         GlassScreen {
             GlassSectionHeading(title: "Strumenti", subtitle: "Trasferimenti, conversioni e manutenzione.", symbol: "wand.and.stars")
@@ -40,6 +44,9 @@ struct ToolsView: View {
             .buttonStyle(.plain)
         }
         .navigationTitle("Strumenti")
+        #if DEBUG
+        .sheet(isPresented: $sampleServer) { ServerEditSheet(server: RemoteServer(kind: .smb)) }
+        #endif
     }
 
     private func toolRow(_ title: String, _ subtitle: String, _ symbol: String) -> some View {
