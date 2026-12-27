@@ -37,8 +37,27 @@ jobs:
           command -v 7zz || brew install sevenzip
           7zz i | head -3
 
+      - name: Installa dpkg e un server FTP di prova
+        run: |
+          brew install dpkg
+          python3 -m venv /tmp/ftp-venv
+          /tmp/ftp-venv/bin/pip install -q "pyftpdlib==2.0.1" pyopenssl
+          mkdir -p /tmp/ftp-root
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=localhost" \
+            -keyout /tmp/ftp-key.pem -out /tmp/ftp-cert.pem 2>/dev/null
+          cat /tmp/ftp-key.pem /tmp/ftp-cert.pem > /tmp/ftp.pem
+          nohup /tmp/ftp-venv/bin/python Tests/Engine/ftp_server.py /tmp/ftp-root 2121 > /tmp/ftp.log 2>&1 &
+          nohup /tmp/ftp-venv/bin/python Tests/Engine/ftp_server.py /tmp/ftp-root 2122 /tmp/ftp.pem > /tmp/ftps.log 2>&1 &
+
       - name: Esegui i test
+        env:
+          IZETA_FTP_PORT: "2121"
+          IZETA_FTPS_PORT: "2122"
         run: Tests/Engine/run.sh
+
+      - name: Registro dei server FTP
+        if: failure()
+        run: tail -60 /tmp/ftp.log /tmp/ftps.log
 
       - name: Icone composte nel log
         if: always()

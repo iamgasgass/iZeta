@@ -23,6 +23,7 @@ extern "C" {
 #define IZ_DEFLATE_ENCODE 7   /* DEFLATE grezzo, livello 1…9 */
 #define IZ_ZIP_LZMA_DECODE 8  /* metodo 14 dei file ZIP, con la sua intestazione */
 #define IZ_LZMA_ENCODE 9      /* .lzma, livello 0…9 */
+#define IZ_DEFLATE_DECODE 10  /* DEFLATE grezzo: si ferma esattamente alla fine dei dati */
 
 #define IZ_OK 0
 #define IZ_END 1

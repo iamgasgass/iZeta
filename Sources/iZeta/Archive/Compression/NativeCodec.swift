@@ -12,6 +12,8 @@ final class NativeCodec {
         /// Metodo 14 dei file ZIP, con la sua intestazione.
         case zipLzmaDecode = 8
         case lzmaEncode = 9
+        /// Si ferma esattamente alla fine dei dati compressi: quel che segue resta al chiamante.
+        case deflateDecode = 10
     }
 
     private let codec: OpaquePointer
@@ -32,10 +34,11 @@ final class NativeCodec {
         buffer.deallocate()
     }
 
-    /// Elabora un blocco. Con `final` il blocco è l'ultimo e il flusso viene chiuso.
-    func process(_ input: Data, final: Bool = false, sink: (Data) throws -> Void) throws {
-        if finished { return }
-        try input.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+    /// Elabora un blocco e restituisce quanti byte ne ha usati. Con `final` il blocco è l'ultimo e il flusso viene chiuso.
+    @discardableResult
+    func process(_ input: Data, final: Bool = false, sink: (Data) throws -> Void) throws -> Int {
+        if finished { return 0 }
+        return try input.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> Int in
             let base = raw.bindMemory(to: UInt8.self).baseAddress
             var offset = 0
             while true {
@@ -47,14 +50,14 @@ final class NativeCodec {
                 if made > 0 { try sink(Data(bytes: buffer, count: made)) }
                 if r == IZ_END {
                     finished = true
-                    return
+                    return offset
                 }
                 if r < 0 { throw Self.error(r) }
                 if used == 0 && made == 0 {
                     if final { throw ArchiveError.corrupted("dati compressi incompleti") }
-                    return
+                    return offset
                 }
-                if !final && offset == raw.count && made < bufferSize { return }
+                if !final && offset == raw.count && made < bufferSize { return offset }
             }
         }
     }

@@ -58,37 +58,6 @@ final class DeflateStream {
         buffer.deallocate()
     }
 
-    /// Decodifica senza chiudere il flusso e indica quanti byte di `input` sono stati consumati
-    /// (si ferma alla fine dei dati compressi: utile per i membri GZip concatenati).
-    func processCounting(_ input: Data) throws -> (Data, Int) {
-        var output = Data()
-        if finished || input.isEmpty { return (output, 0) }
-        var consumed = 0
-        try input.withUnsafeBytes { (src: UnsafeRawBufferPointer) in
-            stream.src_ptr = src.bindMemory(to: UInt8.self).baseAddress!
-            stream.src_size = input.count
-            repeat {
-                stream.dst_ptr = buffer
-                stream.dst_size = bufferSize
-                let status = compression_stream_process(&stream, 0)
-                let produced = bufferSize - stream.dst_size
-                if produced > 0 { output.append(buffer, count: produced) }
-                switch status {
-                case COMPRESSION_STATUS_OK:
-                    if stream.src_size == 0 && stream.dst_size > 0 { consumed = input.count; return }
-                    if produced == 0 && stream.dst_size > 0 { consumed = input.count - stream.src_size; return }
-                case COMPRESSION_STATUS_END:
-                    finished = true
-                    consumed = input.count - stream.src_size
-                    return
-                default:
-                    throw ArchiveError.corrupted("dati compressi non validi")
-                }
-            } while true
-        }
-        return (output, consumed)
-    }
-
     /// Elabora un blocco. `final` chiude lo stream (compressione) e restituisce i dati residui.
     func process(_ input: Data, final: Bool = false) throws -> Data {
         var output = Data()

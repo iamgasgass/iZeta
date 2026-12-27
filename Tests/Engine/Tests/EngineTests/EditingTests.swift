@@ -70,6 +70,25 @@ final class EditingTests: XCTestCase {
         }
     }
 
+    /// La fine dei dati compressi va trovata al byte esatto, qualunque sia il contenuto.
+    func testGzipEndIsExact() throws {
+        var rng = SystemRandomNumberGenerator()
+        for i in 0..<60 {
+            let src = work.appendingPathComponent("caso-\(i).bin")
+            let data = Data((0..<Int.random(in: 0...90_000, using: &rng)).map { _ in UInt8.random(in: 0...(i % 2 == 0 ? 255 : 5), using: &rng) })
+            try data.write(to: src)
+            var o = CreateOptions()
+            o.format = .gzip
+            let u = work.appendingPathComponent("caso-\(i).bin.gz")
+            try ArchiveCreator.create(from: [src], to: u, options: o, progress: ArchiveProgress())
+            // due membri di seguito valgono come un solo file
+            let one = try Data(contentsOf: u)
+            try (one + one).write(to: u)
+            let r = try ArchiveService.open(u)
+            XCTAssertEqual(try r.data(of: r.entries[0], password: nil), data + data)
+        }
+    }
+
     /// Gli archivi creati si aprono anche con gli strumenti di sistema.
     func testSystemToolsReadOurs() throws {
         for (tool, args, u) in [

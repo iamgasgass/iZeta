@@ -163,21 +163,19 @@ enum StreamCodecs {
             guard try fill(off) else { throw ArchiveError.corrupted("GZip troncato") }
             pending.removeFirst(off)
 
-            let codec = try DeflateStream(.decompress)
+            let codec = try NativeCodec(.deflateDecode)
             var crc = CRC32()
             var size: UInt32 = 0
             while !codec.finished {
                 try progress.check()
                 if pending.isEmpty, !(try fill(1)) { throw ArchiveError.corrupted("GZip troncato") }
-                // si passa un blocco alla volta: il codec si ferma alla fine del membro
-                let block = Data(pending.prefix(64 * 1024))
-                let (outData, consumed) = try codec.processCounting(block)
-                pending.removeFirst(consumed)
-                if !outData.isEmpty {
-                    crc.update(outData)
-                    size &+= UInt32(truncatingIfNeeded: outData.count)
-                    try out.write(contentsOf: outData)
+                // il codec si ferma alla fine del membro e dice quanti byte ha usato
+                let used = try codec.process(pending) {
+                    crc.update($0)
+                    size &+= UInt32(truncatingIfNeeded: $0.count)
+                    try out.write(contentsOf: $0)
                 }
+                pending = Data(pending.dropFirst(used))
                 progress.update(Double(pos - UInt64(pending.count)) / total)
             }
             guard try fill(8) else { throw ArchiveError.corrupted("coda GZip mancante") }

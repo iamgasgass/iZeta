@@ -72,6 +72,9 @@ iz_codec *iz_codec_new(int kind, int level) {
     case IZ_DEFLATE_ENCODE:
         ok = deflateInit2(&c->z, level, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY) == Z_OK;
         break;
+    case IZ_DEFLATE_DECODE:
+        ok = inflateInit2(&c->z, -MAX_WBITS) == Z_OK;
+        break;
     case IZ_ZIP_LZMA_DECODE:
         ok = 1; /* si prepara quando arriva l'intestazione */
         break;
@@ -93,6 +96,7 @@ void iz_codec_free(iz_codec *c) {
         case IZ_BZIP2_DECODE: BZ2_bzDecompressEnd(&c->bz); break;
         case IZ_BZIP2_ENCODE: BZ2_bzCompressEnd(&c->bz); break;
         case IZ_DEFLATE_ENCODE: deflateEnd(&c->z); break;
+        case IZ_DEFLATE_DECODE: inflateEnd(&c->z); break;
         default: break;
         }
     }
@@ -272,6 +276,20 @@ int iz_codec_process(iz_codec *c, const uint8_t *in, size_t in_len, size_t *cons
         *produced = cap - c->z.avail_out;
         if (r == Z_STREAM_END) result = IZ_END;
         else result = (r == Z_OK || r == Z_BUF_ERROR) ? IZ_OK : IZ_ERR_DATA;
+        break;
+    }
+    case IZ_DEFLATE_DECODE: {
+        c->z.next_in = (Bytef *)(uintptr_t)in;
+        c->z.avail_in = (uInt)in_len;
+        c->z.next_out = out;
+        c->z.avail_out = (uInt)cap;
+        int r = inflate(&c->z, Z_NO_FLUSH);
+        *consumed = in_len - c->z.avail_in;
+        *produced = cap - c->z.avail_out;
+        if (r == Z_STREAM_END) result = IZ_END;
+        else if (r == Z_OK || r == Z_BUF_ERROR)
+            result = finish && *consumed == in_len && *produced < cap ? IZ_ERR_TRUNCATED : IZ_OK;
+        else result = r == Z_MEM_ERROR ? IZ_ERR_MEMORY : IZ_ERR_DATA;
         break;
     }
     default:
