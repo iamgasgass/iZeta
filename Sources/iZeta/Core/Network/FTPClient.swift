@@ -269,6 +269,11 @@ final class FTPClient: RemoteFileSystem {
                 }
                 try await t.finish()
             }
+            // un invio interrotto può sembrare concluso: dove il server lo permette si confronta la dimensione
+            let r = try await send("SIZE \(path)", expecting: nil)
+            if r.code == 213, let n = UInt64(r.text.trimmingCharacters(in: .whitespaces)), n != f.size {
+                throw RemoteError.server("Invio incompleto: arrivati \(n) byte su \(f.size).")
+            }
         }
     }
 

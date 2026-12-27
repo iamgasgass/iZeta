@@ -5,9 +5,11 @@ import Security
 /// Connessione per i dati di FTP. A differenza di URLSessionStreamTask segnala la fine dei dati anche con TLS.
 final class DataChannel {
     private let connection: NWConnection
+    private let secure: Bool
     private let queue = DispatchQueue(label: "izeta.ftp.data")
 
     init(host: String, port: Int, secure: Bool, allowsUntrusted: Bool) throws {
+        self.secure = secure
         guard let p = NWEndpoint.Port(rawValue: UInt16(clamping: port)), port > 0 else { throw RemoteError.server("Porta dei dati non valida.") }
         let tcp = NWProtocolTCP.Options()
         tcp.connectionTimeout = 20
@@ -115,8 +117,10 @@ final class DataChannel {
         }
     }
 
-    /// Fine dei dati: saluto TLS (se cifrato) e chiusura della scrittura.
+    /// Fine dei dati. Con TLS il saluto di chiusura parte solo chiudendo la connessione (che consegna prima
+    /// i dati in attesa): con la sola fine della scrittura molti server restano ad aspettare.
     func finish() async throws {
+        if secure { connection.cancel(); return }
         try await waiting(60) { (once: Once<Void>) in
             self.connection.send(content: nil, contentContext: .finalMessage, isComplete: true,
                                  completion: .contentProcessed { e in once.finish(e.map { .failure(Self.translate($0)) } ?? .success(())) })
