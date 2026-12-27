@@ -162,7 +162,7 @@ final class FTPClient: RemoteFileSystem {
 
     /// Apre il canale dei dati in modalità passiva. L'indirizzo è sempre quello del server: quello
     /// annunciato nella risposta può essere sbagliato (NAT) o puntare altrove.
-    private func dataChannel() async throws -> URLSessionStreamTask {
+    private func dataChannel() async throws -> DataChannel {
         var port: Int?
         if extendedPassive {
             let r = try await send("EPSV", expecting: nil)
@@ -173,8 +173,8 @@ final class FTPClient: RemoteFileSystem {
             port = Self.passivePort(try await send("PASV", expecting: 227...227).text)
         }
         guard let port else { throw RemoteError.server("Il server non accetta connessioni passive.") }
-        let t = session.streamTask(withHostName: server.host, port: port)
-        t.resume()
+        let t = try DataChannel(host: server.host, port: port, secure: secure, allowsUntrusted: server.allowsUntrustedCertificate)
+        t.start()
         return t
     }
 
@@ -190,13 +190,15 @@ final class FTPClient: RemoteFileSystem {
     }
 
     /// Esegue un comando che trasferisce dati.
-    private func transfer(_ command: String, _ body: (URLSessionStreamTask) async throws -> Void) async throws {
+    private func transfer(_ command: String, _ body: (DataChannel) async throws -> Void) async throws {
         let data = try await dataChannel()
         defer { data.cancel() }
         let start = try await send(command, expecting: nil)
         guard (100...199).contains(start.code) else { throw Self.error(start) }
-        if secure { data.startSecureConnection() }
-        do { try await body(data) } catch {
+        do {
+            try await data.ready()
+            try await body(data)
+        } catch {
             // interrotto a metà: il canale di controllo non è più allineato, si riapre alla prossima operazione
             data.cancel()
             control?.cancel()
@@ -217,9 +219,9 @@ final class FTPClient: RemoteFileSystem {
             try await send("CWD \(path)")
             var raw = Data()
             let machine = features.contains { $0.hasPrefix("MLST") || $0.hasPrefix("MLSD") }
-            func receive(_ t: URLSessionStreamTask) async throws {
+            func receive(_ t: DataChannel) async throws {
                 while true {
-                    let (d, eof) = try await Self.read(t, max: 1 << 16, timeout: timeout)
+                    let (d, eof) = try await t.read(max: 1 << 16)
                     raw.append(d)
                     if eof || d.isEmpty { break }
                     guard raw.count < 64 << 20 else { throw RemoteError.server("Elenco troppo grande.") }
@@ -241,7 +243,7 @@ final class FTPClient: RemoteFileSystem {
             try await transfer("RETR \(entry.path)") { t in
                 while true {
                     try progress.check()
-                    let (d, eof) = try await Self.read(t, max: 1 << 18, timeout: timeout)
+                    let (d, eof) = try await t.read(max: 1 << 18)
                     try h.write(contentsOf: d)
                     got += Int64(d.count)
                     if entry.size > 0 { progress.update(Double(got) / Double(entry.size)) }
@@ -261,13 +263,11 @@ final class FTPClient: RemoteFileSystem {
                 while sent < f.size {
                     try progress.check()
                     let d = try f.read(at: sent, count: Int(min(1 << 18, f.size - sent)))
-                    try await Self.write(t, d, timeout: 120)
+                    try await t.write(d)
                     sent += UInt64(d.count)
                     progress.update(Double(sent) / Double(f.size))
                 }
-                // la fine dei dati si segnala chiudendo la scrittura
-                t.closeWrite()
-                _ = try? await Self.read(t, max: 1, timeout: 60)
+                try await t.finish()
             }
         }
     }

@@ -116,7 +116,7 @@ final class NetworkTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: got.appendingPathComponent("vuoto.txt")).count, 0)
         try await fs.removeTree(RemoteEntry(path: dir, isDirectory: true), progress: p)
         let left = try await fs.list(base)
-        XCTAssertFalse(left.contains { $0.name.hasPrefix("prova ") })
+        XCTAssertFalse(left.contains { $0.path.precomposedStringWithCanonicalMapping == dir.precomposedStringWithCanonicalMapping })
         await fs.disconnect()
     }
 

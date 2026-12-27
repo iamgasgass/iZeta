@@ -65,8 +65,10 @@ final class HTTPFileServer {
         guard requiresLogin else { return true }
         guard let header, header.lowercased().hasPrefix("basic "),
               let d = Data(base64Encoded: header.dropFirst(6).trimmingCharacters(in: .whitespaces)) else { return false }
-        func digest(_ x: Data) -> SHA256.Digest { SHA256.hash(data: x) }
-        return digest(d) == digest(Data("\(configuration.user):\(configuration.password)".utf8))
+        // alcuni programmi inviano le lettere accentate scomposte, altri in Latin-1
+        guard let sent = String(data: d, encoding: .utf8) ?? String(data: d, encoding: .isoLatin1) else { return false }
+        func digest(_ s: String) -> SHA256.Digest { SHA256.hash(data: Data(s.precomposedStringWithCanonicalMapping.utf8)) }
+        return digest(sent) == digest("\(configuration.user):\(configuration.password)")
     }
 }
 

@@ -66,7 +66,7 @@ jobs:
           printf '%s\n' "[global]" "smb ports = 4450" "interfaces = 127.0.0.1" "bind interfaces only = yes" "server role = standalone" \
             "private dir = /tmp/smb/private" "state directory = /tmp/smb/state" "lock directory = /tmp/smb/lock" "cache directory = /tmp/smb/cache" \
             "pid directory = /tmp/smb/pid" "ncalrpc dir = /tmp/smb/ncalrpc" "log file = /tmp/smb/log" "passdb backend = tdbsam" \
-            "server min protocol = SMB2" "disable spoolss = yes" "[prova]" "path = /tmp/smb/root" "read only = no" > /tmp/smb/smb.conf
+            "log level = 3" "server min protocol = SMB2" "disable spoolss = yes" "[prova]" "path = /tmp/smb/root" "read only = no" > /tmp/smb/smb.conf
           SMB="$(brew --prefix samba)"
           printf 'segreta\nsegreta\n' | sudo "$SMB/bin/smbpasswd" -c /tmp/smb/smb.conf -s -a "$USER"
           SMBD=$(ls "$SMB"/sbin/*smbd | head -1)
@@ -86,7 +86,7 @@ jobs:
 
       - name: Registro dei server
         if: failure()
-        run: sudo tail -60 /tmp/ftp.log /tmp/ftps.log /tmp/sshd.log /tmp/smb/log*
+        run: sudo tail -60 /tmp/ftp.log /tmp/ftps.log /tmp/sshd.log; sudo cat /tmp/smb/log* | grep -viE "copyright|become_|change_to|check_lock|lp_|param" | tail -400
 
       - name: Icone composte nel log
         if: always()

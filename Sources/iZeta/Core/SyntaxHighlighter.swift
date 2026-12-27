@@ -10,6 +10,8 @@ struct SyntaxHighlighter {
 
     let language: Language
     private let rules: [(Token, NSRegularExpression, Int)]
+    private let spanRule: NSRegularExpression?
+    private let spanTokens: [Token]
 
     static func language(for url: URL) -> Language {
         switch url.pathExtension.lowercased() {
@@ -113,7 +115,16 @@ struct SyntaxHighlighter {
             list.append((.type, #"\b[A-Z]\w*[a-z]\w*\b"#, [], 0))
             list.append((.function, #"\b[a-z_]\w*(?=\()"#, [], 0))
         }
-        rules = list.compactMap { t, p, o, g in (try? NSRegularExpression(pattern: p, options: o)).map { (t, $0, g) } }
+        // commenti e stringhe in un'unica espressione, letta da sinistra a destra: così un "//" dentro una
+        // stringa non nasconde il commento vero che segue sulla stessa riga
+        let spans = list.filter { $0.0 == .comment || $0.0 == .string }
+        let joined = spans.map { _, p, o, _ -> String in
+            let flags = (o.contains(.anchorsMatchLines) ? "m" : "") + (o.contains(.dotMatchesLineSeparators) ? "s" : "")
+            return flags.isEmpty ? "(\(p))" : "((?\(flags):\(p)))"
+        }.joined(separator: "|")
+        spanRule = spans.isEmpty ? nil : try? NSRegularExpression(pattern: joined)
+        spanTokens = spans.map(\.0)
+        rules = list.filter { $0.0 != .comment && $0.0 != .string }.compactMap { t, p, o, g in (try? NSRegularExpression(pattern: p, options: o)).map { (t, $0, g) } }
     }
 
     /// Porzioni colorate di `range`, in ordine e senza sovrapposizioni.
@@ -121,7 +132,6 @@ struct SyntaxHighlighter {
         let ns = text as NSString
         let area = range ?? NSRange(location: 0, length: ns.length)
         guard area.length > 0, !rules.isEmpty else { return [] }
-        // prima stringhe e commenti insieme, in ordine di posizione: un "//" dentro una stringa non è un commento
         var spans: [(NSRange, Token, Int)] = []
         for (i, r) in rules.enumerated() {
             r.1.enumerateMatches(in: text, range: area) { m, _, _ in
@@ -130,7 +140,6 @@ struct SyntaxHighlighter {
                 if q.location != NSNotFound, q.length > 0 { spans.append((q, r.0, i)) }
             }
         }
-        func strong(_ t: Token) -> Bool { t == .comment || t == .string }
         spans.sort { a, b in
             if a.0.location != b.0.location { return a.0.location < b.0.location }
             return a.2 < b.2
@@ -138,15 +147,21 @@ struct SyntaxHighlighter {
         var out: [(NSRange, Token)] = []
         var end = area.location
         var blocked: [NSRange] = []
-        for s in spans where strong(s.1) && s.0.location >= (blocked.last.map(NSMaxRange) ?? 0) { blocked.append(s.0); out.append((s.0, s.1)) }
+        spanRule?.enumerateMatches(in: text, range: area) { m, _, _ in
+            guard let m, m.range.length > 0, let i = spanTokens.indices.first(where: { m.range(at: $0 + 1).location != NSNotFound }) else { return }
+            blocked.append(m.range)
+            out.append((m.range, spanTokens[i]))
+        }
+        // indice della porzione, per cambiare colore alle chiavi JSON senza ripercorrere l'elenco
+        let spanCount = out.count
         var b = 0
-        for s in spans where !strong(s.1) {
+        for s in spans {
             if s.0.location < end { continue }
             while b < blocked.count, NSMaxRange(blocked[b]) <= s.0.location { b += 1 }
             if b < blocked.count, NSIntersectionRange(blocked[b], s.0).length > 0 {
                 // la chiave di un JSON è una stringa: qui vince l'attributo
                 guard language == .json, s.1 == .attribute, blocked[b] == s.0 else { continue }
-                if let i = out.firstIndex(where: { $0.0 == s.0 }) { out[i].1 = .attribute }
+                if b < spanCount { out[b].1 = .attribute }
                 end = NSMaxRange(s.0)
                 continue
             }
